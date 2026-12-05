@@ -1,0 +1,2 @@
+# AI_career_navigator_mvp
+Хакатон СберОбразование
