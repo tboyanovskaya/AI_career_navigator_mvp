@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import asyncio
 from typing import List, Dict, Any
 from dotenv import load_dotenv
 from gigachat import GigaChat
@@ -17,7 +18,12 @@ class CareerAgent:
         self.pro_model = "GigaChat-3-Pro"
 
     def _call_llm(self, messages: List[Dict[str, str]], model: str, temperature: float = 0.5) -> str:
-        """Базовый вызов GigaChat API."""
+        """Базовый вызов GigaChat API с созданием event loop для потоков Streamlit."""
+        try:
+            asyncio.get_event_loop()
+        except RuntimeError:
+            asyncio.set_event_loop(asyncio.new_event_loop())
+
         with GigaChat(
             credentials=self.credentials,
             scope=self.scope,
