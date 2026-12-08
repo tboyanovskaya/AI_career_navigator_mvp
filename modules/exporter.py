@@ -1,14 +1,18 @@
 import io
 import os
-from typing import Dict, Any
+from typing import Any, Dict
 from docx import Document
 from fpdf import FPDF
 
 
-def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]) -> bytes:
+def create_docx_bytes(
+    roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
+) -> bytes:
     """Формирует отчет образовательной траектории в формате DOCX."""
     doc = Document()
-    doc.add_heading("Персональная образовательная траектория (г. Новосибирск)", level=1)
+    doc.add_heading(
+        "Персональная образовательная траектория (г. Новосибирск)", level=1
+    )
 
     doc.add_paragraph(
         f"Профиль ученика: {user_profile.get('grade', '')} | "
@@ -22,7 +26,9 @@ def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
     doc.add_heading("2. Подходящие профессии", level=2)
     for prof in roadmap_data.get("top_professions", []):
         p = doc.add_paragraph(style="List Bullet")
-        p.add_run(f"{prof.get('title')} (Совпадение: {prof.get('match_percent')}%)\n").bold = True
+        p.add_run(
+            f"{prof.get('title')} (Совпадение: {prof.get('match_percent')}%)\n"
+        ).bold = True
         p.add_run(f"Почему подходит: {prof.get('reason')}\n")
         p.add_run(f"Экзамены: {prof.get('exams')}\n")
         p.add_run(f"Типичные ошибки: {prof.get('typical_mistakes')}")
@@ -43,10 +49,11 @@ def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
 
 
 def _find_cyrillic_font() -> str:
-    """Ищет системный TTF-шрифт с поддержкой кириллицы (Linux/Docker/macOS)."""
+    """Ищет системный TTF-шрифт с поддержкой кириллицы (Linux/Docker/Windows/macOS)."""
     candidates = [
         "DejaVuSans.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "C:/Windows/Fonts/arial.ttf",
         "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
         "/Library/Fonts/Arial Unicode.ttf",
     ]
@@ -56,7 +63,9 @@ def _find_cyrillic_font() -> str:
     return ""
 
 
-def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]) -> bytes:
+def create_pdf_bytes(
+    roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
+) -> bytes:
     """Формирует отчет образовательной траектории в формате PDF."""
     pdf = FPDF()
     pdf.add_page()
@@ -68,7 +77,12 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any])
     else:
         pdf.set_font("Helvetica", size=12)
 
-    pdf.cell(0, 10, "Навигатор профессий: Образовательная траектория (Новосибирск)", ln=True)
+    pdf.cell(
+        0,
+        10,
+        "Навигатор профессий: Образовательная траектория (Новосибирск)",
+        ln=True,
+    )
     if font_path:
         pdf.set_font("CustomFont", size=10)
 

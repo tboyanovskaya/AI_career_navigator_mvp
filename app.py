@@ -73,11 +73,14 @@ with st.sidebar:
         ),
     )
     subjects = st.text_input("Любимые предметы", value=user_profile.get("subjects", "Математика, Информатика"))
+    budget_options = ["Только бесплатные курсы и бюджет", "Бесплатные + платные программы"]
+    saved_budget = user_profile.get("budget", budget_options[0])
     budget = st.selectbox(
         "Формат и бюджет",
-        ["Только бесплатные курсы и бюджет", "Бесплатные + платные программы"],
-        index=0,
+        budget_options,
+        index=budget_options.index(saved_budget) if saved_budget in budget_options else 0,
     )
+
 
     st.subheader("2. Портфолио и оценки")
     uploaded_file = st.file_uploader(
@@ -223,7 +226,11 @@ else:
             st.subheader("🛠️ Интерактивный конструктор плана развития")
             st.caption("Вы можете редактировать названия, сложность, добавлять или удалять шаги прямо в таблице ниже:")
 
-            steps_df = pd.DataFrame(roadmap_data.get("roadmap_steps", []))
+            steps_df = pd.DataFrame(
+            roadmap_data.get("roadmap_steps", []),
+            columns=["step_number", "category", "title", "difficulty", "description"],
+        )
+
             edited_df = st.data_editor(
                 steps_df,
                 num_rows="dynamic",

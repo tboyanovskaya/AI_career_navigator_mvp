@@ -13,12 +13,14 @@ class CareerAgent:
     def __init__(self):
         self.credentials = os.getenv("GIGACHAT_CREDENTIALS")
         self.scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
-        # Быстрая модель для чата, мощная — для сложной генерации JSON и анализа
-        self.chat_model = "GigaChat-3-Lightning"
-        self.pro_model = "GigaChat-3-Pro"
+        self.chat_model = os.getenv("GIGACHAT_CHAT_MODEL", "GigaChat")
+        self.pro_model = os.getenv("GIGACHAT_PRO_MODEL", "GigaChat-Pro")
 
     def _call_llm(self, messages: List[Dict[str, str]], model: str, temperature: float = 0.5) -> str:
         """Базовый вызов GigaChat API с созданием event loop для потоков Streamlit."""
+        if not self.credentials or "your_base64" in self.credentials:
+            raise ValueError("Не задан ключ GIGACHAT_CREDENTIALS в файле .env")
+
         try:
             asyncio.get_event_loop()
         except RuntimeError:
@@ -35,12 +37,15 @@ class CareerAgent:
             return response.choices[0].message.content
 
     def _parse_json_safely(self, raw_text: str) -> Dict[str, Any]:
-        """Извлекает JSON из ответа LLM, даже если модель обернула его в ```json ... ```."""
+        """Извлекает JSON из ответа LLM, даже если модель добавила пояснения вокруг."""
         try:
             cleaned = re.sub(r"```json\s*|\s*```", "", raw_text).strip()
+            start = cleaned.find("{")
+            end = cleaned.rfind("}")
+            if start != -1 and end != -1:
+                cleaned = cleaned[start : end + 1]
             return json.loads(cleaned)
         except Exception:
-            # Резервный шаблон, чтобы приложение не упало при сбое форматирования
             return {
                 "summary": "На основе твоих ответов мы подготовили базовый маршрут развития в Новосибирске.",
                 "skills_radar": {
@@ -65,7 +70,7 @@ class CareerAgent:
                         "category": "Бесплатный курс / кружок",
                         "title": "Образовательный центр «Альтаир» или «IT-куб» (Новосибирск)",
                         "difficulty": "Базовый",
-                        "description": "Освоить базовый Python и принять участие в проектной смене.",
+                        "description": "Освоить базовый Python и принять участие в проектной смене (https://altairdonso.ru).",
                     },
                     {
                         "step_number": 2,
@@ -85,9 +90,7 @@ class CareerAgent:
             }
 
     def chat_step(self, history: List[Dict[str, str]], user_profile: Dict[str, Any]) -> str:
-        """
-        Ведет адаптивное профориентационное интервью (1 вопрос за шаг).
-        """
+        """Ведет адаптивное профориентационное интервью (1 вопрос за шаг)."""
         portfolio_note = (
             f"Из загруженного портфолио/оценок ученика извлечено: {user_profile.get('portfolio_text')}"
             if user_profile.get("portfolio_text")
@@ -104,11 +107,14 @@ class CareerAgent:
             "1. Задавай ТОЛЬКО ОДИН емкий, интересный вопрос за один ответ (не выдавай список из 5 вопросов сразу).\n"
             "2. Опирайся на предыдущие ответы ученика и его портфолио, если оно есть.\n"
             "3. Выясняй не только школьные оценки, но и стиль работы (люди/код/техника/исследования), хобби и отношение к сложным задачам.\n"
-            "4. Если ученик уже ответил на 4–5 вопросов, кратко похвали его и предложи нажать кнопку «Сформировать траекторию»."
+            "4. Если ученик уже ответил на 4–5 вопросов, кратко похвали его и предложи нажать кнопку «Сформировать персональную траекторию»."
         )
 
         messages = [{"role": "system", "content": system_prompt}] + history
-        return self._call_llm(messages=messages, model=self.chat_model, temperature=0.6)
+        try:
+            return self._call_llm(messages=messages, model=self.chat_model, temperature=0.6)
+        except Exception as e:
+            return f"⚠️ Ошибка подключения к GigaChat API ({e}). Проверьте токен в `.env` и повторите попытку."
 
     def generate_roadmap(
         self,
@@ -116,11 +122,8 @@ class CareerAgent:
         user_profile: Dict[str, Any],
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        """
-        Анализирует диалог, портфолио и кураторский каталог Новосибирска,
-        возвращая структурированный JSON с профессиями, скорингом и пошаговым планом.
-        """
-        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:6000]
+        """Генерирует структурированный JSON с профессиями, скорингом и пошаговым планом."""
+        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:7500]
         dialogue_str = "\n".join([f"{m['role']}: {m['content']}" for m in history])
 
         prompt = f"""
@@ -164,45 +167,52 @@ class CareerAgent:
       "step_number": 1,
       "category": "Бесплатный курс / Олимпиада / Вуз или ССУЗ",
       "title": "Точное название из каталога (г. Новосибирск или онлайн)",
-      "difficulty": "Базовый / Средний / Продвинутый",
-      "description": "Конкретное действие на ближайший учебный год и ссылка, если есть"
+      "difficulty": "Базовый / Средний / Продвинутый / Целевой ориентир",
+      "description": "Конкретное действие на ближайший учебный год и ссылка из каталога"
     }}
   ]
 }}
 Обязательно включи 3 профессии в top_professions и 4–6 конкретных шагов в roadmap_steps. Оценки в skills_radar должны быть целыми числами от 10 до 100.
 """
         messages = [{"role": "user", "content": prompt}]
-        raw_response = self._call_llm(messages=messages, model=self.pro_model, temperature=0.3)
-        return self._parse_json_safely(raw_response)
+        try:
+            raw_response = self._call_llm(messages=messages, model=self.pro_model, temperature=0.3)
+            return self._parse_json_safely(raw_response)
+        except Exception:
+            return self._parse_json_safely("")
 
     def recalculate_plan(
         self,
-        current_plan: Dict[str, Any],
-        user_edits: str,
+        current_roadmap: Dict[str, Any],
+        user_request: str,
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        """
-        Пересчитывает и адаптирует существующую траекторию после правок пользователя
-        (например: смена вуза на колледж, изменение сложности или пожелания ученика).
-        """
-        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:5000]
-        plan_str = json.dumps(current_plan, ensure_ascii=False)
+        """Динамически перестраивает дорожную карту с учетом пожеланий ученика и каталога НСК."""
+        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:7500]
+        current_json = json.dumps(current_roadmap, ensure_ascii=False)
 
         prompt = f"""
-Ты — ИИ-методист образовательной траектории (г. Новосибирск).
-Ученик отредактировал свой план или изменил параметры обучения. Перестрой `roadmap_steps` и при необходимости скорректируй `summary`, сохранив строго ту же JSON-структуру.
+Ты — методист образовательной траектории (г. Новосибирск).
+Ученик хочет скорректировать свой текущий план развития.
 
-ТЕКУЩИЙ ПЛАН (JSON):
-{plan_str}
+ТЕКУЩАЯ ТРАЕКТОРИЯ (JSON):
+{current_json}
 
-ИЗМЕНЕНИЯ И ПОЖЕЛАНИЯ УЧЕНИКА:
-{user_edits}
+ПОЖЕЛАНИЕ УЧЕНИКА ДЛЯ ПЕРЕСЧЕТА:
+"{user_request}"
 
-КАТАЛОГ ПРОГРАММ НОВОСИБИРСКА И ОНЛАЙН-КУРСОВ:
+ДОСТУПНЫЙ КАТАЛОГ ПРОГРАММ И ЗАВЕДЕНИЙ НОВОСИБИРСКА:
 {catalog_str}
 
-Верни ТОЛЬКО обновленный валидный JSON без лишнего текста.
+Обнови поля summary, top_professions и roadmap_steps в соответствии с пожеланием ученика, опираясь на каталог Новосибирска.
+Верни ответ СТРОГО в формате валидного JSON той же структуры без пояснений.
 """
         messages = [{"role": "user", "content": prompt}]
-        raw_response = self._call_llm(messages=messages, model=self.pro_model, temperature=0.3)
-        return self._parse_json_safely(raw_response)
+        try:
+            raw_response = self._call_llm(messages=messages, model=self.pro_model, temperature=0.3)
+            updated = self._parse_json_safely(raw_response)
+            if "skills_radar" not in updated or not updated["skills_radar"]:
+                updated["skills_radar"] = current_roadmap.get("skills_radar", {})
+            return updated
+        except Exception:
+            return current_roadmap
