@@ -31,11 +31,12 @@ st.markdown(
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    /* Скрытие кнопки Deploy, системного меню и футера Streamlit */
-    .stDeployButton, [data-testid="stToolbar"], #MainMenu, footer {
-        display: none !important;
-        visibility: hidden !important;
+    /* Скрытие только кнопки Deploy и футера Streamlit */
+    .stDeployButton, #MainMenu, footer {
+    display: none !important;
+    visibility: hidden !important;
     }
+
 
     .stApp {
         background: linear-gradient(180deg, #EEF2FF 0%, #F8FAFC 32%, #F8FAFC 100%);
