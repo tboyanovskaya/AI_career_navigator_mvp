@@ -1,0 +1,7 @@
+streamlit
+gigachat
+pypdf
+python-docx
+fpdf2
+plotly
+python-dotenv
