@@ -3,21 +3,23 @@ import json
 import re
 import asyncio
 from typing import List, Dict, Any
+
 from dotenv import load_dotenv
 from gigachat import GigaChat
 
-load_dotenv()
+load_dotenv(override=True)
 
 
 class CareerAgent:
     def __init__(self):
+        load_dotenv(override=True)
         self.credentials = os.getenv("GIGACHAT_CREDENTIALS")
         self.scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
         self.chat_model = os.getenv("GIGACHAT_CHAT_MODEL", "GigaChat")
-        self.pro_model = os.getenv("GIGACHAT_PRO_MODEL", "GigaChat-Pro")
+        self.pro_model = os.getenv("GIGACHAT_PRO_MODEL", "GigaChat")
 
     def _call_llm(self, messages: List[Dict[str, str]], model: str, temperature: float = 0.5) -> str:
-        """Базовый вызов GigaChat API с созданием event loop для потоков Streamlit."""
+        """Базовый вызов GigaChat API с автоподбором доступной модели."""
         if not self.credentials or "your_base64" in self.credentials:
             raise ValueError("Не задан ключ GIGACHAT_CREDENTIALS в файле .env")
 
@@ -26,15 +28,28 @@ class CareerAgent:
         except RuntimeError:
             asyncio.set_event_loop(asyncio.new_event_loop())
 
-        with GigaChat(
-            credentials=self.credentials,
-            scope=self.scope,
-            model=model,
-            verify_ssl_certs=False,
-            temperature=temperature,
-        ) as giga:
-            response = giga.chat({"messages": messages})
-            return response.choices[0].message.content
+        # Пробуем указанную модель, а при 404 (No such model) — стандартные имена моделей Сбера
+        models_to_try = list(dict.fromkeys([model, "GigaChat", "GigaChat-2", "GigaChat-Pro", "GigaChat-Max"]))
+        last_error = None
+
+        for m in models_to_try:
+            try:
+                with GigaChat(
+                    credentials=self.credentials,
+                    scope=self.scope,
+                    model=m,
+                    verify_ssl_certs=False,
+                    temperature=temperature,
+                ) as giga:
+                    response = giga.chat({"messages": messages})
+                    return response.choices[0].message.content
+            except Exception as e:
+                last_error = e
+                if "No such model" in str(e) or "404" in str(e):
+                    continue
+                raise e
+
+        raise last_error
 
     def _parse_json_safely(self, raw_text: str) -> Dict[str, Any]:
         """Извлекает JSON из ответа LLM, даже если модель добавила пояснения вокруг."""
@@ -43,7 +58,7 @@ class CareerAgent:
             start = cleaned.find("{")
             end = cleaned.rfind("}")
             if start != -1 and end != -1:
-                cleaned = cleaned[start : end + 1]
+                cleaned = cleaned[start: end + 1]
             return json.loads(cleaned)
         except Exception:
             return {
