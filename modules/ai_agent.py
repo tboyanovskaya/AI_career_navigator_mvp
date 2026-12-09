@@ -138,7 +138,7 @@ class CareerAgent:
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
         """Генерирует структурированный JSON с профессиями, скорингом и пошаговым планом."""
-        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:7500]
+        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:25000]
         dialogue_str = "\n".join([f"{m['role']}: {m['content']}" for m in history])
 
         prompt = f"""
@@ -203,7 +203,7 @@ class CareerAgent:
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
         """Динамически перестраивает дорожную карту с учетом пожеланий ученика и каталога НСК."""
-        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:7500]
+        catalog_str = json.dumps(catalog_data, ensure_ascii=False)[:25000]
         current_json = json.dumps(current_roadmap, ensure_ascii=False)
 
         prompt = f"""
@@ -216,7 +216,7 @@ class CareerAgent:
 ПОЖЕЛАНИЕ УЧЕНИКА ДЛЯ ПЕРЕСЧЕТА:
 "{user_request}"
 
-ДОСТУПНЫЙ КАТАЛОГ ПРОГРАММ И ЗАВЕДЕНИЙ НОВОСИБИРСКА:
+ВАЖНО: Никакого автоматического уклона в IT! Охватывай весь спектр человеческих профессий без ограничений: гуманитарные и социальные науки (филология, лингвистика, история, юриспруденция, психология, педагогика), естественные науки и медицину (биология, химия, физика, география, экология, ветеринария, лечебное дело), инженерию и производство, экономику и управление, культуру и искусство (дизайн, архитектура, журналистика, музыка, театр), спорт, туризм, сервис и прикладные специальности СПО. Подбирай профессии строго под уникальные интересы ученика и связывай их с подходящими вузами, ссузами, олимпиадами и курсами из каталога.
 {catalog_str}
 
 Обнови поля summary, top_professions и roadmap_steps в соответствии с пожеланием ученика, опираясь на каталог Новосибирска.

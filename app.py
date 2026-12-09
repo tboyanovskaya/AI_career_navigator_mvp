@@ -382,7 +382,7 @@ with st.sidebar:
 
     subjects = st.text_input(
         "Любимые предметы",
-        value=user_profile.get("subjects", "Математика, Информатика"),
+        value=user_profile.get("subjects", ""),
     )
 
     budget_options = [
@@ -481,7 +481,7 @@ if view_mode == "👨‍👩‍👧 Режим родителя / педагог
         c4.markdown(
             f'<div class="kpi-card"><div class="kpi-label">Локация базы</div>'
             f'<div class="kpi-value">Новосибирск</div>'
-            f'<div class="kpi-sub">19 проверенных программ</div></div>',
+            f'<div class="kpi-sub">{len(catalog_data)} проверенных программ</div></div>',
             unsafe_allow_html=True,
         )
 
@@ -518,9 +518,10 @@ else:
     # ВКЛАДКА 1: ДИАЛОГ С ИИ + БЫСТРЫЕ ПОДСКАЗКИ
     with tab_chat:
         if not chat_history:
+            subj_text = f"и тебе нравятся **{subjects}**" if subjects.strip() else "и мы вместе подберем подходящее направление"
             welcome_msg = (
                 f"Привет! Я твой ИИ-наставник по выбору профессии в Новосибирске. "
-                f"Вижу, что ты учишься в **{grade}** и тебе нравятся **{subjects}**. "
+                f"Вижу, что ты учишься в **{grade}** {subj_text}. "
                 f"Расскажи, чем ты любишь заниматься в свободное время и какие задачи приносят больше всего удовольствия?"
             )
             chat_history.append({"role": "assistant", "content": welcome_msg})
@@ -533,7 +534,7 @@ else:
             st.progress(min(user_answers / target_answers, 1.0))
         with col_prog2:
             st.caption(f"Ответов дано: {min(user_answers, target_answers)} из {target_answers}")
-
+            
         for msg in chat_history:
             with st.chat_message(msg["role"]):
                 st.write(msg["content"])
