@@ -17,7 +17,7 @@ def create_docx_bytes(
     doc.add_paragraph(
         f"Профиль ученика: {user_profile.get('grade', '')} | "
         f"Цель: {user_profile.get('target_level', '')} | "
-        f"Предметы: {user_profile.get('subjects', '')}"
+        f"Предметы: {(user_profile.get('subjects') or 'Определены в диалоге')}"
     )
 
     doc.add_heading("1. Вывод ИИ-наставника", level=2)
@@ -90,7 +90,7 @@ def create_pdf_bytes(
         0,
         7,
         f"Ученик: {user_profile.get('grade', '')} | Цель: {user_profile.get('target_level', '')} | "
-        f"Предметы: {user_profile.get('subjects', '')}\n\n"
+        f"Предметы: {(user_profile.get('subjects') or 'Определены в диалоге')}\n\n"
         f"Вывод ИИ: {roadmap_data.get('summary', '')}\n",
     )
 
