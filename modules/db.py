@@ -39,9 +39,9 @@ def create_session() -> str:
     session_id = str(uuid.uuid4())[:8]
     default_profile = {
         "grade": "9 класс",
-        "target_level": "Вуз",
-        "subjects": "Математика, Информатика",
-        "budget": "Бесплатные курсы и бюджет",
+        "target_level": "Пока не определился",
+        "subjects": "",
+        "budget": "Только бесплатные курсы и бюджет",
         "portfolio_text": "",
     }
     with _get_connection() as conn:
