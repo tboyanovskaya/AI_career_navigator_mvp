@@ -40,7 +40,7 @@ def create_session() -> str:
     default_profile = {
         "grade": "9 класс",
         "target_level": "Вуз",
-        "subjects": "Математика, Информатика",
+        "subjects": "",
         "budget": "Бесплатные курсы и бюджет",
         "portfolio_text": "",
     }

@@ -382,7 +382,7 @@ with st.sidebar:
 
     subjects = st.text_input(
         "Любимые предметы",
-        value=user_profile.get("subjects", "Математика, Информатика"),
+        value=user_profile.get("subjects", ""),
     )
 
     budget_options = [
@@ -481,7 +481,7 @@ if view_mode == "👨‍👩‍👧 Режим родителя / педагог
         c4.markdown(
             f'<div class="kpi-card"><div class="kpi-label">Локация базы</div>'
             f'<div class="kpi-value">Новосибирск</div>'
-            f'<div class="kpi-sub">19 проверенных программ</div></div>',
+            f'<div class="kpi-sub">{len(catalog_data)} проверенных программ</div></div>',
             unsafe_allow_html=True,
         )
 
