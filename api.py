@@ -21,11 +21,12 @@ app = FastAPI(title="Траектория.ИИ API", version="1.0.0")
 # Разрешаем запросы с любого фронтенда (localhost, Vercel и др.)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 MAX_REQUESTS_PER_SESSION = 20
 agent = CareerAgent()

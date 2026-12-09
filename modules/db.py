@@ -1,21 +1,16 @@
-from datetime import datetime
-import json
-import os
 import sqlite3
-from typing import Any, Dict, Optional
+import json
 import uuid
+from datetime import datetime
+from typing import Optional, Dict, Any
 
-DB_PATH = os.getenv("DB_PATH", "data/career_navigator.db")
+DB_PATH = "career_navigator.db"
 
-
-def _get_connection() -> sqlite3.Connection:
-    db_dir = os.path.dirname(DB_PATH)
-    if db_dir:
-        os.makedirs(db_dir, exist_ok=True)
+def _get_connection():
+    """Безопасное подключение к SQLite с ожиданием разблокировки до 15 секунд."""
     conn = sqlite3.connect(DB_PATH, timeout=15.0, check_same_thread=False)
-    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout = 15000;")
     return conn
-
 
 def init_db():
     """Создает таблицу сессий, если она еще не существует."""
@@ -32,9 +27,8 @@ def init_db():
         """)
         conn.commit()
 
-
 def create_session() -> str:
-    """Создает новую изолированную сессию и возвращает её UUID."""
+    """Создает новую изолированную сессию и возвращает её короткий UUID."""
     init_db()
     session_id = str(uuid.uuid4())[:8]
     default_profile = {
@@ -43,6 +37,7 @@ def create_session() -> str:
         "subjects": "",
         "budget": "Только бесплатные курсы и бюджет",
         "portfolio_text": "",
+        "portfolio_filename": "",
     }
     with _get_connection() as conn:
         conn.execute(
@@ -62,18 +57,16 @@ def create_session() -> str:
         conn.commit()
     return session_id
 
-
 def get_session(session_id: str) -> Optional[Dict[str, Any]]:
     """Загружает данные конкретной сессии по session_id."""
-    if not session_id:
-        return None
     init_db()
     with _get_connection() as conn:
-        row = conn.execute(
-            "SELECT session_id, created_at, request_count, user_profile,"
-            " chat_history, roadmap_data FROM sessions WHERE session_id = ?",
+        cursor = conn.execute(
+            "SELECT session_id, created_at, request_count, user_profile, chat_history, roadmap_data FROM sessions WHERE session_id = ?",
             (session_id,),
-        ).fetchone()
+        )
+        row = cursor.fetchone()
+
     if not row:
         return None
     return {
@@ -84,7 +77,6 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
         "chat_history": json.loads(row[4] or "[]"),
         "roadmap_data": json.loads(row[5] or "{}"),
     }
-
 
 def save_session(
     session_id: str,
@@ -109,12 +101,9 @@ def save_session(
         )
         conn.commit()
 
-
-def check_and_increment_limit(
-    session_id: str, max_requests: int = 20
-) -> tuple[bool, int]:
-    """Проверяет, не превышен ли лимит запросов к LLM на сессию.
-
+def check_and_increment_limit(session_id: str, max_requests: int = 20) -> tuple[bool, int]:
+    """
+    Проверяет, не превышен ли лимит запросов к LLM на сессию.
     Возвращает (разрешено_ли, текущее_количество_запросов).
     """
     session = get_session(session_id)
@@ -133,14 +122,12 @@ def check_and_increment_limit(
         conn.commit()
     return True, new_count
 
-
 def get_global_stats() -> Dict[str, int]:
-    """Возвращает общую статистику использования сервиса для отображения в UI."""
+    """Возвращает общую статистику использования сервиса."""
     init_db()
     with _get_connection() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*), SUM(request_count) FROM sessions"
-        ).fetchone()
+        cursor = conn.execute("SELECT COUNT(*), SUM(request_count) FROM sessions")
+        row = cursor.fetchone()
     return {
         "total_sessions": row[0] or 0,
         "total_ai_requests": row[1] or 0,
