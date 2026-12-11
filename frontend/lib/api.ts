@@ -8,7 +8,7 @@ export async function createOrLoadSession(sessionId?: string | null) {
         return await res.json()
       }
     } catch {
-      // Если старая сессия не найдена или база обновилась, создаем новую ниже
+      // Если старая сессия не найдена, создаем новую ниже
     }
   }
   const res = await fetch(`${API_BASE}/api/session`, { method: 'POST' })
@@ -64,7 +64,12 @@ export async function generateRoadmapApi(sessionId: string, userProfile: any) {
   return await res.json()
 }
 
-export async function recalculateRoadmapApi(sessionId: string, roadmapData: any, userEdits: string) {
+export async function recalculateRoadmapApi(
+  sessionId: string,
+  roadmapData: any,
+  userEdits: string,
+  userProfile: any = {},
+) {
   const res = await fetch(`${API_BASE}/api/roadmap/recalculate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -72,6 +77,7 @@ export async function recalculateRoadmapApi(sessionId: string, roadmapData: any,
       session_id: sessionId,
       roadmap_data: roadmapData,
       user_edits: userEdits,
+      user_profile: userProfile,
     }),
   })
   if (!res.ok) {
@@ -81,6 +87,20 @@ export async function recalculateRoadmapApi(sessionId: string, roadmapData: any,
   return await res.json()
 }
 
-export function getExportUrl(sessionId: string, format: 'PDF' | 'DOCX') {
-  return `${API_BASE}/api/export/${format.toLowerCase()}/${sessionId}`
+export async function saveManualRoadmapApi(sessionId: string, userProfile: any, roadmapData: any) {
+  const res = await fetch(`${API_BASE}/api/roadmap/save`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      session_id: sessionId,
+      user_profile: userProfile,
+      roadmap_data: roadmapData,
+    }),
+  })
+  return res.ok
+}
+
+export function getExportUrl(sessionId: string, format: 'PDF' | 'DOCX', signature: string = '') {
+  const query = signature.trim() ? `?signature=${encodeURIComponent(signature.trim())}` : ''
+  return `${API_BASE}/api/export/${format.toLowerCase()}/${sessionId}${query}`
 }

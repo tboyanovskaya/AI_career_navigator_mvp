@@ -1,14 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, GripVertical, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, GripVertical, Info, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Category, Difficulty, RoadmapStep } from '@/lib/data'
 
+type ExtendedStep = RoadmapStep & { url?: string }
+
 type Props = {
-  steps: RoadmapStep[]
-  onChange: (steps: RoadmapStep[]) => void
-  onUseRequest: () => boolean
+  steps: ExtendedStep[]
+  onChange: (steps: ExtendedStep[]) => void
+  onRecalculateApi: (prompt: string) => Promise<void>
 }
 
 const difficulties: Difficulty[] = ['Базовый', 'Средний', 'Продвинутый']
@@ -22,108 +24,76 @@ const difficultyStyle: Record<Difficulty, string> = {
 
 const newId = () => `s-${Date.now()}-${Math.round(Math.random() * 1000)}`
 
-function recalculate(steps: RoadmapStep[], prompt: string): RoadmapStep[] {
-  const p = prompt.toLowerCase()
-  let next = [...steps]
-  if (p.includes('колледж') || p.includes('ссуз')) {
-    next = next.filter((s) => s.category !== 'Вуз / ССУЗ')
-    next.push({
-      id: newId(),
-      title: 'Высший колледж информатики НГУ — Информационные системы и программирование (Бюджет)',
-      period: 'Поступление после 9 класса, конкурс аттестатов',
-      difficulty: 'Средний',
-      category: 'Вуз / ССУЗ',
-    })
-  }
-  if (p.includes('олимпиад')) {
-    next.splice(Math.max(next.length - 1, 0), 0, {
-      id: newId(),
-      title: 'Региональный этап ВсОШ по информатике (Новосибирская область)',
-      period: 'Январь, 10–11 класс',
-      difficulty: 'Продвинутый',
-      category: 'Олимпиада',
-    })
-  }
-  if (next.length === steps.length && next.every((s, i) => s.id === steps[i]?.id)) {
-    next.unshift({
-      id: newId(),
-      title: 'Яндекс Лицей (Новосибирск) — «Основы программирования на Python» (Бесплатно)',
-      period: 'Сентябрь–май',
-      difficulty: 'Базовый',
-      category: 'Бесплатный курс',
-    })
-  }
-  return next
-}
-
-export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
+export function RoadmapBuilder({ steps, onChange, onRecalculateApi }: Props) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<RoadmapStep | null>(null)
+  const [draft, setDraft] = useState<ExtendedStep | null>(null)
   const [prompt, setPrompt] = useState('')
   const [recalculating, setRecalculating] = useState(false)
   const [status, setStatus] = useState('')
 
+  const safeSteps = Array.isArray(steps) ? steps : []
+
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= steps.length || from === to) return
-    const next = [...steps]
+    if (to < 0 || to >= safeSteps.length || from === to) return
+    const next = [...safeSteps]
     const [item] = next.splice(from, 1)
     next.splice(to, 0, item)
     onChange(next)
   }
 
-  const startEdit = (step: RoadmapStep) => {
+  const startEdit = (step: ExtendedStep) => {
     setEditingId(step.id)
     setDraft(step)
   }
 
   const saveEdit = () => {
     if (!draft) return
-    onChange(steps.map((s) => (s.id === draft.id ? { ...draft, title: draft.title.trim() || s.title } : s)))
+    onChange(safeSteps.map((s) => (s.id === draft.id ? { ...draft, title: draft.title.trim() || s.title } : s)))
     setEditingId(null)
     setDraft(null)
   }
 
   const addStep = () => {
-    const step: RoadmapStep = {
+    const step: ExtendedStep = {
       id: newId(),
       title: 'Новый шаг',
-      period: 'Укажите срок',
+      period: 'Укажите конкретное действие и срок',
       difficulty: 'Базовый',
       category: 'Бесплатный курс',
+      url: '',
     }
-    onChange([...steps, step])
+    onChange([...safeSteps, step])
     startEdit(step)
   }
 
-  const runRecalc = () => {
+  const runRecalc = async () => {
     if (!prompt.trim() || recalculating) return
-    if (!onUseRequest()) {
-      setStatus('Лимит запросов ИИ исчерпан')
-      return
-    }
     setRecalculating(true)
     setStatus('')
-    setTimeout(() => {
-      onChange(recalculate(steps, prompt))
+    try {
+      await onRecalculateApi(prompt.trim())
       setPrompt('')
+      setStatus('План обновлён с учётом вашего запроса!')
+    } catch (e: any) {
+      setStatus(`Ошибка пересчёта: ${e?.message || 'проверьте сервер'}`)
+    } finally {
       setRecalculating(false)
-      setStatus('План обновлён с учётом вашего запроса')
-    }, 1300)
+    }
   }
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-card">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">Интерактивный конструктор плана</h2>
+        <h2 className="text-lg font-semibold">Интерактивный конструктор образовательной траектории</h2>
         <p className="text-sm text-muted-foreground">
-          Перетаскивайте шаги за маркер или используйте стрелки ↑ ↓ на клавиатуре.
+          Перетаскивайте шаги, редактируйте их вручную или попросите ИИ перестроить маршрут под новые условия.
         </p>
       </div>
 
       <ol className="flex flex-col gap-2">
-        {(steps || []).map((step, index) => {
+        {safeSteps.map((step, index) => {
           const editing = editingId === step.id && draft
           return (
             <li
@@ -140,7 +110,7 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
               }}
               onDrop={(e) => {
                 e.preventDefault()
-                const from = steps.findIndex((s) => s.id === dragId)
+                const from = safeSteps.findIndex((s) => s.id === dragId)
                 if (from !== -1) move(from, index)
                 setDragId(null)
                 setOverId(null)
@@ -154,17 +124,7 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
               <button
                 type="button"
                 className="mt-0.5 cursor-grab rounded p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
-                aria-label={`Переместить шаг «${step.title}». Используйте стрелки вверх и вниз`}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    move(index, index - 1)
-                  }
-                  if (e.key === 'ArrowDown') {
-                    e.preventDefault()
-                    move(index, index + 1)
-                  }
-                }}
+                aria-label="Переместить шаг"
               >
                 <GripVertical className="size-4" />
               </button>
@@ -175,21 +135,26 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
               {editing ? (
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <input
-                    aria-label="Название шага"
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                    className="h-9 rounded-lg border border-border px-3 text-sm outline-none focus:border-primary/50 focus:ring-3 focus:ring-primary/10"
+                    placeholder="Название курса, олимпиады или вуза"
+                    className="h-9 rounded-lg border border-border px-3 text-sm outline-none focus:border-primary/50"
                     autoFocus
                   />
                   <input
-                    aria-label="Срок"
                     value={draft.period}
                     onChange={(e) => setDraft({ ...draft, period: e.target.value })}
-                    className="h-9 rounded-lg border border-border px-3 text-sm outline-none focus:border-primary/50 focus:ring-3 focus:ring-primary/10"
+                    placeholder="Описание действия"
+                    className="h-9 rounded-lg border border-border px-3 text-sm outline-none focus:border-primary/50"
+                  />
+                  <input
+                    value={draft.url || ''}
+                    onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+                    placeholder="Ссылка на сайт (https://...)"
+                    className="h-9 rounded-lg border border-border px-3 text-sm outline-none focus:border-primary/50"
                   />
                   <div className="flex flex-wrap gap-2">
                     <select
-                      aria-label="Сложность"
                       value={draft.difficulty}
                       onChange={(e) => setDraft({ ...draft, difficulty: e.target.value as Difficulty })}
                       className="h-9 rounded-lg border border-border bg-card px-2 text-sm"
@@ -199,7 +164,6 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
                       ))}
                     </select>
                     <select
-                      aria-label="Категория"
                       value={draft.category}
                       onChange={(e) => setDraft({ ...draft, category: e.target.value as Category })}
                       className="h-9 rounded-lg border border-border bg-card px-2 text-sm"
@@ -212,7 +176,19 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
                 </div>
               ) : (
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <p className="text-sm leading-snug font-medium text-pretty">{step.title}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm leading-snug font-medium text-pretty">{step.title}</p>
+                    {step.url && step.url.startsWith('http') && (
+                      <a
+                        href={step.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md bg-mint px-2 py-0.5 text-xs font-medium text-primary hover:underline"
+                      >
+                        Сайт <ExternalLink className="size-3" />
+                      </a>
+                    )}
+                  </div>
                   <p className="text-xs text-muted-foreground">{step.period}</p>
                   <div className="flex flex-wrap gap-1.5">
                     <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-medium', difficultyStyle[step.difficulty])}>
@@ -254,15 +230,15 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
                       type="button"
                       onClick={() => startEdit(step)}
                       className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-                      aria-label={`Редактировать шаг «${step.title}»`}
+                      aria-label="Редактировать"
                     >
                       <Pencil className="size-4" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => onChange(steps.filter((s) => s.id !== step.id))}
+                      onClick={() => onChange(safeSteps.filter((s) => s.id !== step.id))}
                       className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      aria-label={`Удалить шаг «${step.title}»`}
+                      aria-label="Удалить"
                     >
                       <Trash2 className="size-4" />
                     </button>
@@ -272,54 +248,48 @@ export function RoadmapBuilder({ steps, onChange, onUseRequest }: Props) {
             </li>
           )
         })}
-        {(!steps || steps.length === 0) && (
-          <li className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            План пуст — добавьте шаг или попросите ИИ пересчитать траекторию.
-          </li>
-        )}
       </ol>
 
-      <div className="flex flex-col gap-3 border-t border-border pt-4 lg:flex-row">
+      <button
+        type="button"
+        onClick={addStep}
+        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-mint/50 hover:text-foreground"
+      >
+        <Plus className="size-4" />
+        Добавить свой шаг
+      </button>
+
+      <form
+        className="flex flex-1 flex-col gap-2 sm:flex-row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          runRecalc()
+        }}
+      >
+        <input
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="Например: учти платные программы или добавь больше олимпиад"
+          className="h-11 flex-1 rounded-xl border border-border bg-card px-4 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50"
+        />
         <button
-          type="button"
-          onClick={addStep}
-          className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-medium hover:bg-muted"
+          type="submit"
+          disabled={!prompt.trim() || recalculating}
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          <Plus className="size-4" aria-hidden="true" />
-          Добавить свой шаг
+          {recalculating && <Loader2 className="size-4 animate-spin" />}
+          {recalculating ? 'Пересчитываю…' : '✨ Пересчитать план с ИИ'}
         </button>
-        <form
-          className="flex flex-1 flex-col gap-2 sm:flex-row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            runRecalc()
-          }}
-        >
-          <label htmlFor="recalc-input" className="sr-only">
-            Запрос на пересчёт плана
-          </label>
-          <input
-            id="recalc-input"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault()
-            }}
-            placeholder="Например: замени вуз на колледж или добавь олимпиады"
-            className="h-11 flex-1 rounded-xl border border-border bg-card px-4 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50 focus:ring-3 focus:ring-primary/10"
-          />
-          <button
-            type="submit"
-            disabled={!prompt.trim() || recalculating}
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {recalculating ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {recalculating ? 'Пересчитываю…' : '✨ Пересчитать план с ИИ'}
-          </button>
-        </form>
-      </div>
-      <p className="min-h-5 text-xs text-primary" aria-live="polite">
-        {status}
+      </form>
+
+      {status && <p className="text-xs font-medium text-muted-foreground">{status}</p>}
+
+      <p className="flex items-start gap-2 rounded-lg bg-muted/70 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+        <Info className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          Обратите внимание: представленный маршрут носит рекомендательный характер и создан как ориентир. Окончательный
+          выбор профессии, предметов и учебного заведения остаётся за учеником и семьёй.
+        </span>
       </p>
     </section>
   )

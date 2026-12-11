@@ -12,7 +12,7 @@ type Tab = 'interview' | 'trajectory' | 'export'
 const tabs: { value: Tab; label: string }[] = [
   { value: 'interview', label: '💬 1. Интервью с ИИ' },
   { value: 'trajectory', label: '🗺️ 2. Траектория и редактор' },
-  { value: 'export', label: '📤 3. Экспорт и шеринг' },
+  { value: 'export', label: '📤 3. Экспорт и отправка' },
 ]
 
 type Props = {
@@ -24,10 +24,12 @@ type Props = {
   summary: string
   radar: { axis: string; value: number }[]
   professions: any[]
-  roadmap: RoadmapStep[]
-  onRoadmapChange: (steps: RoadmapStep[]) => void
+  roadmap: (RoadmapStep & { url?: string })[]
+  onRoadmapChange: (steps: (RoadmapStep & { url?: string })[]) => void
   requestsLeft: number
   portfolioFilename?: string
+  signature: string
+  onSignatureChange: (val: string) => void
 }
 
 export function StudentWorkspace({
@@ -43,6 +45,8 @@ export function StudentWorkspace({
   onRoadmapChange,
   requestsLeft,
   portfolioFilename,
+  signature,
+  onSignatureChange,
 }: Props) {
   const [tab, setTab] = useState<Tab>('interview')
 
@@ -100,7 +104,9 @@ export function StudentWorkspace({
             portfolioFilename={portfolioFilename}
           />
         )}
-        {tab === 'export' && <ExportTab sessionId={sessionId} />}
+        {tab === 'export' && (
+          <ExportTab sessionId={sessionId} signature={signature} onSignatureChange={onSignatureChange} />
+        )}
       </div>
     </div>
   )

@@ -7,6 +7,7 @@ import {
   ChevronsRight,
   FileText,
   Loader2,
+  RefreshCw,
   Search,
   UploadCloud,
   UserRound,
@@ -22,11 +23,12 @@ type Props = {
   userProfile: any
   onProfileChange: (profile: any) => void
   onFileUpload: (file: File) => Promise<void>
+  hasRoadmap?: boolean
+  onApplySidebarChanges?: () => Promise<void>
 }
 
 const grades = ['8', '9', '10', '11']
 
-// Полный перечень школьных предметов (8–11 классы по ФГОС РФ)
 const SCHOOL_SUBJECTS = [
   'Математика',
   'Алгебра',
@@ -78,10 +80,14 @@ function SidebarContent({
   userProfile,
   onProfileChange,
   onFileUpload,
+  hasRoadmap,
+  onApplySidebarChanges,
 }: {
   userProfile: any
   onProfileChange: (p: any) => void
   onFileUpload: (file: File) => Promise<void>
+  hasRoadmap?: boolean
+  onApplySidebarChanges?: () => Promise<void>
 }) {
   const currentGrade = (userProfile?.grade || '9 класс').replace(' класс', '')
   const subjectsList: string[] = userProfile?.subjects
@@ -94,11 +100,11 @@ function SidebarContent({
   const [query, setQuery] = useState('')
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [applying, setApplying] = useState(false)
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
 
-  // Закрываем выпадающий список при клике вне поля поиска
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
@@ -113,7 +119,6 @@ function SidebarContent({
     onProfileChange({ ...userProfile, subjects: next.join(', ') })
   }
 
-  // Фильтруем предметы строго по введенному тексту
   const filteredSubjects = SCHOOL_SUBJECTS.filter(
     (subj) =>
       !subjectsList.includes(subj) &&
@@ -194,7 +199,6 @@ function SidebarContent({
       <div className="flex flex-col gap-2" ref={wrapperRef}>
         <SectionLabel htmlFor="subject-search">Любимые предметы</SectionLabel>
 
-        {/* Выбранные теги-чипсы */}
         {subjectsList.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {subjectsList.map((s: string) => (
@@ -207,7 +211,6 @@ function SidebarContent({
                   type="button"
                   onClick={() => updateSubjects(subjectsList.filter((x: string) => x !== s))}
                   className="rounded p-0.5 hover:bg-primary/10"
-                  aria-label={`Удалить предмет ${s}`}
                 >
                   <X className="size-3" />
                 </button>
@@ -216,10 +219,9 @@ function SidebarContent({
           </div>
         )}
 
-        {/* Поле строгого автодополнения */}
         <div className="relative">
           <div className="flex items-center rounded-lg border border-border bg-card px-2.5 focus-within:border-primary/50 focus-within:ring-3 focus-within:ring-primary/10">
-            <Search className="mr-2 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <Search className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <input
               id="subject-search"
               type="text"
@@ -244,12 +246,7 @@ function SidebarContent({
               autoComplete="off"
             />
             {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="text-muted-foreground hover:text-foreground"
-                aria-label="Очистить поиск"
-              >
+              <button type="button" onClick={() => setQuery('')} className="text-muted-foreground hover:text-foreground">
                 <X className="size-3.5" />
               </button>
             )}
@@ -273,9 +270,7 @@ function SidebarContent({
                   </li>
                 ))
               ) : (
-                <li className="px-2.5 py-2 text-xs text-muted-foreground">
-                  Предмет не найден в школьной программе
-                </li>
+                <li className="px-2.5 py-2 text-xs text-muted-foreground">Предмет не найден в школьной программе</li>
               )}
             </ul>
           )}
@@ -301,6 +296,25 @@ function SidebarContent({
         ))}
       </fieldset>
 
+      {hasRoadmap && onApplySidebarChanges && (
+        <button
+          type="button"
+          disabled={applying}
+          onClick={async () => {
+            setApplying(true)
+            try {
+              await onApplySidebarChanges()
+            } finally {
+              setApplying(false)
+            }
+          }}
+          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-mint px-3 text-xs font-semibold text-mint-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
+        >
+          {applying && <Loader2 className="size-3.5 animate-spin" />}
+          {applying ? 'Пересчитываю маршрут…' : 'Обновить маршрут под параметры'}
+        </button>
+      )}
+
       <div className="flex flex-col gap-2">
         <SectionLabel>Портфолио и оценки</SectionLabel>
         <button
@@ -321,10 +335,11 @@ function SidebarContent({
             dragging ? 'border-primary bg-mint' : 'border-border bg-card hover:border-primary/40 hover:bg-mint/50',
           )}
         >
-          <UploadCloud className="size-6 text-primary" aria-hidden="true" />
+          <UploadCloud className="size-6 text-muted-foreground" />
           <span className="text-sm font-medium">Перетащите файл или выберите</span>
           <span className="text-xs text-muted-foreground">PDF, DOCX, TXT · до 10 МБ</span>
         </button>
+
         <input
           ref={inputRef}
           type="file"
@@ -337,20 +352,18 @@ function SidebarContent({
         />
 
         {uploading && (
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
             Извлекаем текст из документа…
           </div>
         )}
 
         {userProfile?.portfolio_filename && !uploading && (
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-xs">
-            <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-medium">{userProfile.portfolio_filename}</span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-primary">
-              <CheckCircle2 className="size-3.5" aria-hidden="true" />
-              распознано
-            </span>
+          <div className="flex items-center gap-2 rounded-lg bg-mint px-3 py-2 text-xs text-mint-foreground">
+            <CheckCircle2 className="size-3.5 shrink-0 text-primary" />
+            <FileText className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{userProfile.portfolio_filename}</span>
+            <span className="shrink-0 font-medium">распознано</span>
           </div>
         )}
       </div>
@@ -366,10 +379,11 @@ export function ProfileSidebar({
   userProfile,
   onProfileChange,
   onFileUpload,
+  hasRoadmap,
+  onApplySidebarChanges,
 }: Props) {
   return (
     <>
-      {/* Десктопный сайдбар */}
       <aside
         aria-label="Профиль и портфолио"
         className={cn(
@@ -377,70 +391,72 @@ export function ProfileSidebar({
           open ? 'w-80' : 'w-14',
         )}
       >
-        {open ? (
-          <div className="flex h-full flex-col">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <UserRound className="size-4 text-primary" aria-hidden="true" />
-                Профиль и портфолио
-              </h2>
-              <button
-                type="button"
-                onClick={onToggle}
-                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                aria-label="Свернуть панель"
-              >
-                <ChevronsLeft className="size-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto px-5 py-5">
-              <SidebarContent userProfile={userProfile} onProfileChange={onProfileChange} onFileUpload={onFileUpload} />
-            </div>
-          </div>
-        ) : (
-          <div className="flex h-full flex-col items-center gap-3 py-3.5">
+        <div className={cn('h-full flex-col', open ? 'flex' : 'hidden')}>
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <UserRound className="size-4 text-primary" />
+              Профиль и портфолио
+            </span>
             <button
               type="button"
               onClick={onToggle}
-              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-              aria-label="Развернуть панель"
+              className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Свернуть панель"
             >
-              <ChevronsRight className="size-4" />
+              <ChevronsLeft className="size-4" />
             </button>
-            <div className="flex flex-col items-center gap-2">
-              <span className="inline-flex size-9 items-center justify-center rounded-full bg-mint text-mint-foreground">
-                <UserRound className="size-4" aria-hidden="true" />
-              </span>
-            </div>
           </div>
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <SidebarContent
+              userProfile={userProfile}
+              onProfileChange={onProfileChange}
+              onFileUpload={onFileUpload}
+              hasRoadmap={hasRoadmap}
+              onApplySidebarChanges={onApplySidebarChanges}
+            />
+          </div>
+        </div>
+
+        {!open && (
+          <button
+            type="button"
+            onClick={onToggle}
+            className="flex h-full w-full flex-col items-center gap-3 pt-4 text-muted-foreground hover:text-foreground"
+            aria-label="Развернуть панель"
+          >
+            <ChevronsRight className="size-4" />
+            <UserRound className="size-4" />
+            <RefreshCw className="size-4" />
+          </button>
         )}
       </aside>
 
-      {/* Мобильная панель */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-foreground/30 backdrop-blur-sm"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <div className="absolute inset-y-0 left-0 flex w-80 max-w-[85vw] flex-col bg-card shadow-xl">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <UserRound className="size-4 text-primary" aria-hidden="true" />
+          <div className="absolute inset-0 bg-foreground/45 backdrop-blur-xs" onClick={onCloseMobile} />
+          <div className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col border-r border-border bg-card shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <span className="flex items-center gap-2 text-sm font-semibold">
+                <UserRound className="size-4 text-primary" />
                 Профиль и портфолио
-              </h2>
+              </span>
               <button
                 type="button"
                 onClick={onCloseMobile}
-                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label="Закрыть панель"
               >
                 <X className="size-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-5 py-5">
-              <SidebarContent userProfile={userProfile} onProfileChange={onProfileChange} onFileUpload={onFileUpload} />
+            <div className="flex-1 overflow-y-auto px-4 py-4">
+              <SidebarContent
+                userProfile={userProfile}
+                onProfileChange={onProfileChange}
+                onFileUpload={onFileUpload}
+                hasRoadmap={hasRoadmap}
+                onApplySidebarChanges={onApplySidebarChanges}
+              />
             </div>
           </div>
         </div>
