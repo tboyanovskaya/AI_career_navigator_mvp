@@ -5,13 +5,36 @@ import sqlite3
 import urllib.request
 from datetime import datetime
 from typing import Optional, Dict, Any
+from dotenv import load_dotenv
+
+load_dotenv()
 
 DB_PATH = "career_navigator.db"
-UPSTASH_URL = os.getenv("UPSTASH_REDIS_REST_URL", "").rstrip("/")
-UPSTASH_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
+
+def _get_upstash_creds():
+    url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
+    token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
+    return url, token
 
 def _use_redis() -> bool:
-    return bool(UPSTASH_URL and UPSTASH_TOKEN)
+    url, token = _get_upstash_creds()
+    return bool(url and token)
+
+def _redis_cmd(*args) -> Any:
+    """Выполняет команду в Upstash Redis через REST API без лишних зависимостей."""
+    url, token = _get_upstash_creds()
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(list(args)).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data.get("result")
 
 def _redis_cmd(*args) -> Any:
     """Выполняет команду в Upstash Redis через REST API без лишних зависимостей."""

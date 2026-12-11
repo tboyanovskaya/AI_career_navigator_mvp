@@ -128,13 +128,19 @@ async def api_upload_portfolio(session_id: str, file: UploadFile = File(...)):
 
 @app.post("/api/chat")
 def api_chat(req: ChatRequest):
+    sess = get_session(req.session_id)
+    # Если открыли устаревшую сессию или она не успела создаться — пересоздаём её с тем же ID
+    if not sess:
+        save_session(req.session_id, req.user_profile, [], {})
+        sess = get_session(req.session_id)
+        if not sess:
+            new_sid = create_session()
+            req.session_id = new_sid
+            sess = get_session(new_sid)
+
     allowed, count = check_and_increment_limit(req.session_id, MAX_REQUESTS_PER_SESSION)
     if not allowed:
         raise HTTPException(status_code=429, detail="Достигнут лимит запросов к ИИ на одну сессию")
-
-    sess = get_session(req.session_id)
-    if not sess:
-        raise HTTPException(status_code=404, detail="Сессия не найдена")
 
     merged_profile = {**sess["user_profile"], **req.user_profile}
     history = sess["chat_history"] + [{"role": "user", "content": req.message}]
@@ -149,7 +155,6 @@ def api_chat(req: ChatRequest):
         "request_count": count,
         "max_requests": MAX_REQUESTS_PER_SESSION,
     }
-
 
 @app.post("/api/roadmap/generate")
 def api_generate_roadmap(req: GenerateRequest):
