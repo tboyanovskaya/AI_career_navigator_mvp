@@ -11,7 +11,6 @@ DISCLAIMER_TEXT = (
 )
 
 def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any], signature: str = "") -> bytes:
-    """Формирует отчет образовательной траектории в формате DOCX."""
     doc = Document()
     doc.add_heading("Персональная образовательная траектория (г. Новосибирск)", level=1)
 
@@ -63,6 +62,7 @@ def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
 
 def _find_cyrillic_font() -> str:
     candidates = [
+        os.path.join(os.path.dirname(__file__), "arial.ttf"),
         "DejaVuSans.ttf",
         "C:\\Windows\\Fonts\\arial.ttf",
         "C:\\Windows\\Fonts\\tahoma.ttf",
@@ -76,7 +76,6 @@ def _find_cyrillic_font() -> str:
     return ""
 
 def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any], signature: str = "") -> bytes:
-    """Формирует отчет образовательной траектории в формате PDF."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_margins(15, 15, 15)
     pdf.add_page()
