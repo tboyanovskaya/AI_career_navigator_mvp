@@ -10,8 +10,6 @@ load_dotenv()
 
 class CareerAgent:
     def __init__(self):
-        self.credentials = os.getenv("GIGACHAT_CREDENTIALS")
-        self.scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
         self.chat_model = "GigaChat-3-Lightning"
         self.pro_model = "GigaChat-3-Pro"
 
@@ -21,9 +19,17 @@ class CareerAgent:
         except RuntimeError:
             asyncio.set_event_loop(asyncio.new_event_loop())
 
+        credentials = os.getenv("GIGACHAT_CREDENTIALS", "").strip()
+        if credentials.startswith("Basic "):
+            credentials = credentials.replace("Basic ", "", 1).strip()
+        scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS").strip()
+
+        if not credentials:
+            raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в настройках окружения!")
+
         with GigaChat(
-            credentials=self.credentials,
-            scope=self.scope,
+            credentials=credentials,
+            scope=scope,
             model=model,
             verify_ssl_certs=False,
             temperature=temperature,
@@ -115,22 +121,8 @@ class CareerAgent:
    - Колледж (ССУЗ) предлагай ТОЛЬКО если ученик в 8–9 классе ИЛИ явно выбрал цель «ССУЗ (Колледж)».
    - Никогда не ставь один вуз после другого вуза!
 3. ПРАВИЛО ДЛЯ ССЫЛОК (`url`) — ЧТОБЫ НЕ БЫЛО ОШИБОК 404:
-   - НИКОГДА не выдумывай длинные внутренние URL-пути (вроде /abiturient/design/2026)!
-   - Используй ТОЛЬКО точные ссылки из переданного ниже справочника ИЛИ только корневые главные домены официальных организаций:
-     * НГУ: https://nsu.ru
-     * НГТУ НЭТИ: https://nstu.ru
-     * НГУАДИ (дизайн и архитектура): https://nsuada.ru
-     * НГПУ (педагогический, творческие и гуманитарные): https://nspu.ru
-     * НГМУ (медицинский): https://ngmu.ru
-     * НГУЭУ (экономика и управление): https://nsuem.ru
-     * СГУГиТ: https://sgugit.ru
-     * РЦ «Альтаир» (Новосибирск): https://altairdonso.ru
-     * «Кванториум» (Новосибирск): https://kvantorium54.ru
-     * «IT-куб» (Новосибирск): https://itcube54.ru
-     * Сириус.Курсы: https://sirius.online
-     * Все олимпиады РСОШ и ВсОШ: https://olimpiada.ru
-     * НТО: https://ntcontest.ru
-     * Поступи Онлайн (справочник вузов и колледжей): https://postupi.online
+   - НИКОГДА не выдумывай длинные внутренние URL-пути!
+   - Используй ТОЛЬКО точные корневые ссылки из справочника ниже (например, https://nsu.ru, https://nstu.ru, https://nsuada.ru, https://nspu.ru, https://ngmu.ru, https://nsuem.ru, https://altairdonso.ru, https://sirius.online, https://olimpiada.ru, https://ntcontest.ru).
 4. КОНКРЕТИКА: Указывай точное название олимпиады из перечня РСОШ или Минпросвещения по профилю ученика.
 
 ДАННЫЕ УЧЕНИКА:
@@ -204,7 +196,7 @@ class CareerAgent:
 Условия:
 - Класс: {grade}, цель: {target}, бюджет: {budget}.
 - Сохраняй ту же сферу интересов ученика.
-- В поле `url` используй ТОЛЬКО проверенные корневые ссылки (https://nsuada.ru, https://nsu.ru, https://nstu.ru, https://nspu.ru, https://ngmu.ru, https://nsuem.ru, https://altairdonso.ru, https://sirius.online, https://olimpiada.ru, https://postupi.online) без выдуманных длинных путей!
+- В поле `url` используй ТОЛЬКО проверенные корневые ссылки (https://nsuada.ru, https://nsu.ru, https://nstu.ru, https://nspu.ru, https://ngmu.ru, https://nsuem.ru, https://altairdonso.ru, https://sirius.online, https://olimpiada.ru) без выдуманных длинных путей!
 
 ТЕКУЩИЙ ПЛАН (JSON):
 {plan_str}

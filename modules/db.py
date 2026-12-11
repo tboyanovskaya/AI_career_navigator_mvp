@@ -21,28 +21,13 @@ def _use_redis() -> bool:
     return bool(url and token)
 
 def _redis_cmd(*args) -> Any:
-    """Выполняет команду в Upstash Redis через REST API без лишних зависимостей."""
+    """Выполняет команду в Upstash Redis через REST API."""
     url, token = _get_upstash_creds()
     req = urllib.request.Request(
         url,
         data=json.dumps(list(args)).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-        return data.get("result")
-
-def _redis_cmd(*args) -> Any:
-    """Выполняет команду в Upstash Redis через REST API без лишних зависимостей."""
-    req = urllib.request.Request(
-        UPSTASH_URL,
-        data=json.dumps(list(args)).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {UPSTASH_TOKEN}",
             "Content-Type": "application/json",
         },
         method="POST",
@@ -150,27 +135,53 @@ def save_session(
     if _use_redis():
         existing = get_session(session_id)
         if not existing:
-            return
-        existing["user_profile"] = user_profile
-        existing["chat_history"] = chat_history
-        existing["roadmap_data"] = roadmap_data
+            existing = {
+                "session_id": session_id,
+                "created_at": datetime.now().isoformat(),
+                "request_count": 0,
+                "user_profile": user_profile,
+                "chat_history": chat_history,
+                "roadmap_data": roadmap_data,
+            }
+        else:
+            existing["user_profile"] = user_profile
+            existing["chat_history"] = chat_history
+            existing["roadmap_data"] = roadmap_data
         _redis_cmd("SET", f"session:{session_id}", json.dumps(existing, ensure_ascii=False))
         return
 
+    init_db()
     with _get_connection() as conn:
-        conn.execute(
-            """
-            UPDATE sessions
-            SET user_profile = ?, chat_history = ?, roadmap_data = ?
-            WHERE session_id = ?
-            """,
-            (
-                json.dumps(user_profile, ensure_ascii=False),
-                json.dumps(chat_history, ensure_ascii=False),
-                json.dumps(roadmap_data, ensure_ascii=False),
-                session_id,
-            ),
-        )
+        cursor = conn.execute("SELECT 1 FROM sessions WHERE session_id = ?", (session_id,))
+        if cursor.fetchone():
+            conn.execute(
+                """
+                UPDATE sessions
+                SET user_profile = ?, chat_history = ?, roadmap_data = ?
+                WHERE session_id = ?
+                """,
+                (
+                    json.dumps(user_profile, ensure_ascii=False),
+                    json.dumps(chat_history, ensure_ascii=False),
+                    json.dumps(roadmap_data, ensure_ascii=False),
+                    session_id,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO sessions (session_id, created_at, request_count, user_profile, chat_history, roadmap_data)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    session_id,
+                    datetime.now().isoformat(),
+                    0,
+                    json.dumps(user_profile, ensure_ascii=False),
+                    json.dumps(chat_history, ensure_ascii=False),
+                    json.dumps(roadmap_data, ensure_ascii=False),
+                ),
+            )
         conn.commit()
 
 def check_and_increment_limit(session_id: str, max_requests: int = 20) -> tuple[bool, int]:
