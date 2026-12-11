@@ -1,26 +1,16 @@
 {
-  "version": 2,
-  "builds": [
+  "services": [
     {
-      "src": "api/index.py",
-      "use": "@vercel/python",
-      "config": {
-        "includeFiles": ["data/**", "modules/**"]
-      }
+      "name": "frontend",
+      "framework": "nextjs",
+      "rootDirectory": "frontend",
+      "routePrefix": "/"
     },
     {
-      "src": "frontend/package.json",
-      "use": "@vercel/next"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/api/(.*)",
-      "dest": "api/index.py"
-    },
-    {
-      "src": "/(.*)",
-      "dest": "frontend/$1"
+      "name": "backend",
+      "framework": "fastapi",
+      "entrypoint": "api/index.py",
+      "routePrefix": "/api"
     }
   ]
 }

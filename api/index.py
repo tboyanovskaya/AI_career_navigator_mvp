@@ -8,14 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-# Добавляем корень проекта в пути импорта Python
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 import modules.db as db_module
-# На Vercel запись разрешена только в папку /tmp
-if os.environ.get("VERCEL"):
+
+if os.environ.get("VERCEL") or not os.access(ROOT_DIR, os.W_OK):
     db_module.DB_PATH = "/tmp/career_navigator.db"
 
 from modules.ai_agent import CareerAgent
@@ -46,6 +45,7 @@ CATALOG_PATH = os.path.join(ROOT_DIR, "data", "catalog_nsk.json")
 with open(CATALOG_PATH, "r", encoding="utf-8") as f:
     CATALOG_DATA = json.load(f)
 
+
 class _FileWrapper:
     def __init__(self, filename: str, content: bytes):
         self.name = filename
@@ -57,14 +57,17 @@ class _FileWrapper:
     def seek(self, pos: int):
         return self._stream.seek(pos)
 
+
 class ChatRequest(BaseModel):
     session_id: str
     message: str
     user_profile: Dict[str, Any]
 
+
 class GenerateRequest(BaseModel):
     session_id: str
     user_profile: Dict[str, Any]
+
 
 class RecalculateRequest(BaseModel):
     session_id: str
@@ -72,14 +75,17 @@ class RecalculateRequest(BaseModel):
     user_edits: str
     user_profile: Dict[str, Any] = {}
 
+
 class SavePlanRequest(BaseModel):
     session_id: str
     user_profile: Dict[str, Any]
     roadmap_data: Dict[str, Any]
 
+
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "stats": get_global_stats()}
+
 
 @app.post("/api/session")
 def api_create_session():
@@ -94,12 +100,14 @@ def api_create_session():
     save_session(sid, sess["user_profile"], sess["chat_history"], sess["roadmap_data"])
     return sess
 
+
 @app.get("/api/session/{session_id}")
 def api_get_session(session_id: str):
     sess = get_session(session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Сессия не найдена")
     return sess
+
 
 @app.post("/api/upload/{session_id}")
 async def api_upload_portfolio(session_id: str, file: UploadFile = File(...)):
@@ -116,6 +124,7 @@ async def api_upload_portfolio(session_id: str, file: UploadFile = File(...)):
     profile["portfolio_filename"] = file.filename
     save_session(session_id, profile, sess["chat_history"], sess["roadmap_data"])
     return {"filename": file.filename, "chars": len(extracted), "portfolio_text": extracted}
+
 
 @app.post("/api/chat")
 def api_chat(req: ChatRequest):
@@ -141,6 +150,7 @@ def api_chat(req: ChatRequest):
         "max_requests": MAX_REQUESTS_PER_SESSION,
     }
 
+
 @app.post("/api/roadmap/generate")
 def api_generate_roadmap(req: GenerateRequest):
     allowed, count = check_and_increment_limit(req.session_id, MAX_REQUESTS_PER_SESSION)
@@ -155,6 +165,7 @@ def api_generate_roadmap(req: GenerateRequest):
     plan = agent.generate_roadmap(sess["chat_history"], merged_profile, CATALOG_DATA)
     save_session(req.session_id, merged_profile, sess["chat_history"], plan)
     return {"roadmap_data": plan, "request_count": count}
+
 
 @app.post("/api/roadmap/recalculate")
 def api_recalculate_roadmap(req: RecalculateRequest):
@@ -171,6 +182,7 @@ def api_recalculate_roadmap(req: RecalculateRequest):
     save_session(req.session_id, merged_profile, sess["chat_history"], updated_plan)
     return {"roadmap_data": updated_plan, "request_count": count}
 
+
 @app.post("/api/roadmap/save")
 def api_save_manual_edits(req: SavePlanRequest):
     sess = get_session(req.session_id)
@@ -179,6 +191,7 @@ def api_save_manual_edits(req: SavePlanRequest):
     merged_profile = {**sess["user_profile"], **req.user_profile}
     save_session(req.session_id, merged_profile, sess["chat_history"], req.roadmap_data)
     return {"status": "saved"}
+
 
 @app.get("/api/export/pdf/{session_id}")
 def api_export_pdf(session_id: str, signature: str = ""):
@@ -191,6 +204,7 @@ def api_export_pdf(session_id: str, signature: str = ""):
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=trajectory_nsk_{session_id}.pdf"},
     )
+
 
 @app.get("/api/export/docx/{session_id}")
 def api_export_docx(session_id: str, signature: str = ""):
