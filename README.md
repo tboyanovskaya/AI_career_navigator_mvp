@@ -99,7 +99,6 @@ AI_career_navigator_mvp/
 ```env
 GIGACHAT_CREDENTIALS=ваш_authorization_key_в_формате_base64
 GIGACHAT_SCOPE=GIGACHAT_API_PERS
-# Опционально (если не указано, используется локальная база SQLite):
 # UPSTASH_REDIS_REST_URL=https://...upstash.io
 # UPSTASH_REDIS_REST_TOKEN=...
 ```
