@@ -1,19 +1,41 @@
-import sqlite3
+import os
 import json
 import uuid
+import sqlite3
+import urllib.request
 from datetime import datetime
 from typing import Optional, Dict, Any
 
 DB_PATH = "career_navigator.db"
+UPSTASH_URL = os.getenv("UPSTASH_REDIS_REST_URL", "").rstrip("/")
+UPSTASH_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
+
+def _use_redis() -> bool:
+    return bool(UPSTASH_URL and UPSTASH_TOKEN)
+
+def _redis_cmd(*args) -> Any:
+    """Выполняет команду в Upstash Redis через REST API без лишних зависимостей."""
+    req = urllib.request.Request(
+        UPSTASH_URL,
+        data=json.dumps(list(args)).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {UPSTASH_TOKEN}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data.get("result")
 
 def _get_connection():
-    """Безопасное подключение к SQLite с ожиданием разблокировки до 15 секунд."""
     conn = sqlite3.connect(DB_PATH, timeout=15.0, check_same_thread=False)
     conn.execute("PRAGMA busy_timeout = 15000;")
     return conn
 
 def init_db():
-    """Создает таблицу сессий, если она еще не существует."""
+    if _use_redis():
+        return
     with _get_connection() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
@@ -28,8 +50,6 @@ def init_db():
         conn.commit()
 
 def create_session() -> str:
-    """Создает новую изолированную сессию и возвращает её короткий UUID."""
-    init_db()
     session_id = str(uuid.uuid4())[:8]
     default_profile = {
         "grade": "9 класс",
@@ -39,6 +59,21 @@ def create_session() -> str:
         "portfolio_text": "",
         "portfolio_filename": "",
     }
+    session_obj = {
+        "session_id": session_id,
+        "created_at": datetime.now().isoformat(),
+        "request_count": 0,
+        "user_profile": default_profile,
+        "chat_history": [],
+        "roadmap_data": {},
+    }
+
+    if _use_redis():
+        _redis_cmd("SET", f"session:{session_id}", json.dumps(session_obj, ensure_ascii=False))
+        _redis_cmd("INCR", "stats:total_sessions")
+        return session_id
+
+    init_db()
     with _get_connection() as conn:
         conn.execute(
             """
@@ -47,7 +82,7 @@ def create_session() -> str:
             """,
             (
                 session_id,
-                datetime.now().isoformat(),
+                session_obj["created_at"],
                 0,
                 json.dumps(default_profile, ensure_ascii=False),
                 json.dumps([], ensure_ascii=False),
@@ -58,7 +93,12 @@ def create_session() -> str:
     return session_id
 
 def get_session(session_id: str) -> Optional[Dict[str, Any]]:
-    """Загружает данные конкретной сессии по session_id."""
+    if _use_redis():
+        raw = _redis_cmd("GET", f"session:{session_id}")
+        if not raw:
+            return None
+        return json.loads(raw)
+
     init_db()
     with _get_connection() as conn:
         cursor = conn.execute(
@@ -84,7 +124,16 @@ def save_session(
     chat_history: list,
     roadmap_data: Dict[str, Any],
 ):
-    """Сохраняет обновленное состояние сессии в БД."""
+    if _use_redis():
+        existing = get_session(session_id)
+        if not existing:
+            return
+        existing["user_profile"] = user_profile
+        existing["chat_history"] = chat_history
+        existing["roadmap_data"] = roadmap_data
+        _redis_cmd("SET", f"session:{session_id}", json.dumps(existing, ensure_ascii=False))
+        return
+
     with _get_connection() as conn:
         conn.execute(
             """
@@ -102,10 +151,6 @@ def save_session(
         conn.commit()
 
 def check_and_increment_limit(session_id: str, max_requests: int = 20) -> tuple[bool, int]:
-    """
-    Проверяет, не превышен ли лимит запросов к LLM на сессию.
-    Возвращает (разрешено_ли, текущее_количество_запросов).
-    """
     session = get_session(session_id)
     if not session:
         return False, max_requests
@@ -114,6 +159,13 @@ def check_and_increment_limit(session_id: str, max_requests: int = 20) -> tuple[
         return False, current
 
     new_count = current + 1
+
+    if _use_redis():
+        session["request_count"] = new_count
+        _redis_cmd("SET", f"session:{session_id}", json.dumps(session, ensure_ascii=False))
+        _redis_cmd("INCR", "stats:total_requests")
+        return True, new_count
+
     with _get_connection() as conn:
         conn.execute(
             "UPDATE sessions SET request_count = ? WHERE session_id = ?",
@@ -123,7 +175,14 @@ def check_and_increment_limit(session_id: str, max_requests: int = 20) -> tuple[
     return True, new_count
 
 def get_global_stats() -> Dict[str, int]:
-    """Возвращает общую статистику использования сервиса."""
+    if _use_redis():
+        sessions = _redis_cmd("GET", "stats:total_sessions")
+        requests_cnt = _redis_cmd("GET", "stats:total_requests")
+        return {
+            "total_sessions": int(sessions or 0),
+            "total_ai_requests": int(requests_cnt or 0),
+        }
+
     init_db()
     with _get_connection() as conn:
         cursor = conn.execute("SELECT COUNT(*), SUM(request_count) FROM sessions")
