@@ -3,12 +3,10 @@ import json
 import re
 import asyncio
 from typing import List, Dict, Any
-
 from dotenv import load_dotenv
 from gigachat import GigaChat
 
 load_dotenv()
-
 
 class CareerAgent:
     def __init__(self):
@@ -20,7 +18,6 @@ class CareerAgent:
         messages: List[Dict[str, str]],
         model: str,
         temperature: float = 0.4,
-        max_tokens: int = 1500,
     ) -> str:
         try:
             asyncio.get_event_loop()
@@ -41,7 +38,6 @@ class CareerAgent:
             model=model,
             verify_ssl_certs=False,
             temperature=temperature,
-            max_tokens=max_tokens,
         ) as giga:
             response = giga.chat({"messages": messages})
             return response.choices[0].message.content
@@ -93,9 +89,10 @@ class CareerAgent:
             if subjects_str
             else "Любимые предметы пока не выбраны."
         )
+        portfolio_text = user_profile.get("portfolio_text", "")
         portfolio_note = (
-            f"Из портфолио ученика: {user_profile.get('portfolio_text')[:400]}"
-            if user_profile.get("portfolio_text")
+            f"Из портфолио ученика: {portfolio_text[:400]}"
+            if portfolio_text
             else ""
         )
 
@@ -114,7 +111,6 @@ class CareerAgent:
             [{"role": "system", "content": system_prompt}] + history,
             model=self.chat_model,
             temperature=0.5,
-            max_tokens=160,
         )
 
     def generate_roadmap(
@@ -188,12 +184,7 @@ class CareerAgent:
 }}
 Включи 3 профессии и 4–5 логично выстроенных шагов. Category: только "Бесплатный курс", "Олимпиада" или "Вуз / ССУЗ". Difficulty: только "Базовый", "Средний" или "Продвинутый".
 """
-        raw = self._call_llm(
-            [{"role": "user", "content": prompt}],
-            self.pro_model,
-            temperature=0.3,
-            max_tokens=2000,
-        )
+        raw = self._call_llm([{"role": "user", "content": prompt}], self.pro_model, 0.3)
         return self._parse_json_safely(raw)
 
     def recalculate_plan(
@@ -232,10 +223,5 @@ class CareerAgent:
 
 Верни ТОЛЬКО обновленный валидный JSON той же структуры.
 """
-        raw = self._call_llm(
-            [{"role": "user", "content": prompt}],
-            self.pro_model,
-            temperature=0.45,
-            max_tokens=2000,
-        )
+        raw = self._call_llm([{"role": "user", "content": prompt}], self.pro_model, 0.45)
         return self._parse_json_safely(raw)
