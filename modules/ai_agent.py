@@ -3,17 +3,25 @@ import json
 import re
 import asyncio
 from typing import List, Dict, Any
+
 from dotenv import load_dotenv
 from gigachat import GigaChat
 
 load_dotenv()
+
 
 class CareerAgent:
     def __init__(self):
         self.chat_model = "GigaChat-3-Lightning"
         self.pro_model = "GigaChat-3-Pro"
 
-    def _call_llm(self, messages: List[Dict[str, str]], model: str, temperature: float = 0.4) -> str:
+    def _call_llm(
+        self,
+        messages: List[Dict[str, str]],
+        model: str,
+        temperature: float = 0.4,
+        max_tokens: int = 1500,
+    ) -> str:
         try:
             asyncio.get_event_loop()
         except RuntimeError:
@@ -33,6 +41,7 @@ class CareerAgent:
             model=model,
             verify_ssl_certs=False,
             temperature=temperature,
+            max_tokens=max_tokens,
         ) as giga:
             response = giga.chat({"messages": messages})
             return response.choices[0].message.content
@@ -80,24 +89,33 @@ class CareerAgent:
     def chat_step(self, history: List[Dict[str, str]], user_profile: Dict[str, Any]) -> str:
         subjects_str = user_profile.get("subjects")
         subjects_note = (
-            f"Любимые предметы ученика: {subjects_str}. Опирайся строго на них."
+            f"Любимые предметы: {subjects_str}."
             if subjects_str
-            else "Любимые предметы пока не выбраны — выясни интересы в диалоге."
+            else "Любимые предметы пока не выбраны."
         )
         portfolio_note = (
-            f"Из портфолио ученика извлечено: {user_profile.get('portfolio_text')}"
+            f"Из портфолио ученика: {user_profile.get('portfolio_text')[:400]}"
             if user_profile.get("portfolio_text")
             else ""
         )
 
         system_prompt = (
-            "Ты — чуткий ИИ-наставник по профориентации для школьников (г. Новосибирск). "
-            f"Ученик: {user_profile.get('grade', '9 класс')}, цель: {user_profile.get('target_level', 'Пока не определился')}, "
-            f"бюджет: {user_profile.get('budget', 'Только бесплатные курсы и бюджет')}. {subjects_note} {portfolio_note}\n"
-            "Правила: задавай только 1 вопрос за шаг; не навязывай IT и математику, если ученик гуманитарий/медик/художник; "
-            "после 4 ответов предложи нажать кнопку «Сформировать персональную траекторию»."
+            "Ты — дружелюбный ИИ-наставник для школьника (г. Новосибирск). "
+            f"Профиль: {user_profile.get('grade', '9 класс')}, цель: {user_profile.get('target_level', 'Пока не определился')}. "
+            f"{subjects_note} {portfolio_note}\n\n"
+            "СТРОГИЕ ПРАВИЛА ОТВЕТА (НАРУШАТЬ ЗАПРЕЩЕНО):\n"
+            "1. Отвечай ОЧЕНЬ КОРОТКО: максимум 2–3 простых предложения (не больше 40 слов).\n"
+            "2. ЗАПРЕЩЕНО писать списки, пункты (1, 2, 3), перечислять вузы, колледжи или другие города (например, Томск) — весь подбор вузов Новосибирска будет на следующем шаге!\n"
+            "3. Пиши простым, живым языком без сложных терминов и канцелярита.\n"
+            "4. Структура твоего ответа: 1 короткая поддерживающая фраза + 1 понятный уточняющий вопрос об интересах или формате работы.\n"
+            "5. Если ученик ответил уже 3–4 раза, коротко похвали и напиши: «Отлично, я всё понял! Нажми зелёную кнопку «Сформировать персональную траекторию» ниже»."
         )
-        return self._call_llm([{"role": "system", "content": system_prompt}] + history, self.chat_model, 0.6)
+        return self._call_llm(
+            [{"role": "system", "content": system_prompt}] + history,
+            model=self.chat_model,
+            temperature=0.5,
+            max_tokens=160,
+        )
 
     def generate_roadmap(
         self,
@@ -115,7 +133,7 @@ class CareerAgent:
 Составь персональный маршрут развития строго под профиль ученика.
 
 ЖЕСТКИЕ ПРАВИЛА (ОБЯЗАТЕЛЬНО К ВЫПОЛНЕНИЮ):
-1. СФЕРА: Подбирай профессии, олимпиады и вузы СТРОГО по предметам и интересам ученика. Если у ученика Литература и ИЗО — давай дизайн, архитектуру, медиа, искусство (НГУАДИ, НГПУ), но НИКАКОЙ информатики, математики, экономики и GitHub!
+1. СФЕРА: Подбирай профессии, олимпиады и вузы СТРОГО по предметам и интересам ученика (только г. Новосибирск и всероссийские онлайн-ресурсы, никаких других городов вроде Томска).
 2. ВОЗРАСТ И КЛАСС ({grade}, цель: {target}):
    - Если ученик в 10 или 11 классе и цель «Вуз» (или «Пока не определился») — НИКОГДА не предлагай ему колледж (ССУЗ) перед вузом! Сразу выстраивай путь в ВУЗ: профильные курсы -> перечневая олимпиада -> поступление в Вуз.
    - Колледж (ССУЗ) предлагай ТОЛЬКО если ученик в 8–9 классе ИЛИ явно выбрал цель «ССУЗ (Колледж)».
@@ -170,7 +188,12 @@ class CareerAgent:
 }}
 Включи 3 профессии и 4–5 логично выстроенных шагов. Category: только "Бесплатный курс", "Олимпиада" или "Вуз / ССУЗ". Difficulty: только "Базовый", "Средний" или "Продвинутый".
 """
-        raw = self._call_llm([{"role": "user", "content": prompt}], self.pro_model, 0.3)
+        raw = self._call_llm(
+            [{"role": "user", "content": prompt}],
+            self.pro_model,
+            temperature=0.3,
+            max_tokens=2000,
+        )
         return self._parse_json_safely(raw)
 
     def recalculate_plan(
@@ -195,7 +218,7 @@ class CareerAgent:
 
 Условия:
 - Класс: {grade}, цель: {target}, бюджет: {budget}.
-- Сохраняй ту же сферу интересов ученика.
+- Сохраняй ту же сферу интересов ученика (только г. Новосибирск и онлайн).
 - В поле `url` используй ТОЛЬКО проверенные корневые ссылки (https://nsuada.ru, https://nsu.ru, https://nstu.ru, https://nspu.ru, https://ngmu.ru, https://nsuem.ru, https://altairdonso.ru, https://sirius.online, https://olimpiada.ru) без выдуманных длинных путей!
 
 ТЕКУЩИЙ ПЛАН (JSON):
@@ -209,5 +232,10 @@ class CareerAgent:
 
 Верни ТОЛЬКО обновленный валидный JSON той же структуры.
 """
-        raw = self._call_llm([{"role": "user", "content": prompt}], self.pro_model, 0.45)
+        raw = self._call_llm(
+            [{"role": "user", "content": prompt}],
+            self.pro_model,
+            temperature=0.45,
+            max_tokens=2000,
+        )
         return self._parse_json_safely(raw)
