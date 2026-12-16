@@ -5,7 +5,10 @@
       "root": ".",
       "framework": "fastapi",
       "entrypoint": "api/index.py",
-      "maxDuration": 60
+      "includeFiles": [
+        "modules/**",
+        "data/**"
+      ]
     },
     "frontend": {
       "root": "frontend",
