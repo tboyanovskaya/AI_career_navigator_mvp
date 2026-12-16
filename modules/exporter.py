@@ -547,7 +547,7 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
 
         step_lines = [
             (
-                f"ШАГ {step_num}  •  [{step.get('category', '')}] {step.get('title', '')}{diff}",
+                f"ШАГ {step_num}:  [{step.get('category', '')}] {step.get('title', '')}{diff}",
                 "BU", 10.8, RGB_HEADER, 0
             ),
             (f"• {step.get('description', '')}", "", 9.8, RGB_DARK, 2),
