@@ -25,6 +25,10 @@ export function InterviewTab({
   const [generating, setGenerating] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
 
+  const safeMessages = Array.isArray(messages) ? messages : []
+  const lastAiMsg = [...safeMessages].reverse().find((m) => m.author === 'ai')?.text || ''
+  const readyToGenerate = /сформировать персональную траекторию/i.test(lastAiMsg)
+
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages, thinking])
@@ -57,8 +61,6 @@ export function InterviewTab({
       setGenerating(false)
     }
   }
-
-  const safeMessages = Array.isArray(messages) ? messages : []
 
   return (
     <section className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
@@ -152,7 +154,10 @@ export function InterviewTab({
           type="button"
           onClick={generate}
           disabled={generating}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-card transition-colors hover:bg-primary/90 disabled:opacity-80"
+          className={cn(
+            'inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-card transition-all hover:bg-primary/90 disabled:opacity-80',
+            readyToGenerate && 'ring-4 ring-primary/30',
+          )}
         >
           {generating ? (
             <>
