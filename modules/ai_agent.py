@@ -10,9 +10,10 @@ from typing import List, Dict, Any, Optional, Set, Tuple
 from dotenv import load_dotenv
 from gigachat import GigaChat
 from pydantic import BaseModel, Field, field_validator, ValidationError
-__version__ = "2.1.0"
 
 load_dotenv()
+
+__version__ = "2.1.0"
 
 logger = logging.getLogger("career_agent")
 if not logger.handlers:
@@ -24,10 +25,8 @@ if not logger.handlers:
 # ============================ КОНСТАНТЫ ============================
 
 MAX_QUESTIONS = 6
-# Минимум реплик ученика, после которого разрешён ранний финал при полном профиле
 MIN_TURNS_BEFORE_EARLY_FINISH = 3
 
-# Белый список доменов (организации из catalog_nsk.json + федеральные порталы)
 ALLOWED_DOMAINS: Tuple[str, ...] = (
     "nsu.ru",
     "nstu.ru",
@@ -94,8 +93,6 @@ FINISH_MESSAGE = (
 # ============================ МЕТРИКИ ============================
 
 class _Metrics:
-    """Потокобезопасные счётчики для дашборда карточки прототипа."""
-
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.counters: Counter = Counter()
@@ -116,8 +113,7 @@ class _Metrics:
             data = dict(self.counters)
             data["avg_reply_words"] = (
                 round(self.reply_words_sum / self.reply_words_count, 1)
-                if self.reply_words_count
-                else 0.0
+                if self.reply_words_count else 0.0
             )
             total = self.counters.get("dialogues_started", 0)
             finished = self.counters.get("dialogues_finished_within_6", 0)
@@ -231,9 +227,12 @@ class CareerAgent:
         self.pro_model = "GigaChat-3-Pro"
         self.max_questions = max_questions
         self.min_turns_before_early_finish = min_turns_before_early_finish
-        logger.warning("CareerAgent v%s loaded, max_questions=%s",
-                       __version__, self.max_questions)
-    
+        print(
+            f"[BOOT] CareerAgent v{__version__} loaded, "
+            f"max_questions={self.max_questions}",
+            flush=True,
+        )
+
     # ---------- инфраструктура ----------
 
     def _call_llm(
@@ -255,14 +254,17 @@ class CareerAgent:
         if not credentials:
             raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в окружении!")
 
+        # ВАЖНО: temperature передаётся в chat(), а не в конструктор GigaChat()
         with GigaChat(
             credentials=credentials,
             scope=scope,
             model=model,
             verify_ssl_certs=False,
-            temperature=temperature,
         ) as giga:
-            response = giga.chat({"messages": messages})
+            response = giga.chat({
+                "messages": messages,
+                "temperature": temperature,
+            })
             return response.choices[0].message.content
 
     # ---------- утилиты ----------
@@ -327,15 +329,9 @@ class CareerAgent:
         max_sentences: int = 2,
         max_words: int = 35,
     ) -> str:
-        """
-        Жёсткий санитайзер ответа LLM:
-        - чистит markdown и эмодзи;
-        - оставляет только первое предложение-поддержку и ОДИН вопрос;
-        - режет по словам, но вопрос сохраняет целиком.
-        """
         original = text
 
-        # 1) чистим markdown-разметку
+        # 1) чистим markdown
         text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
         text = re.sub(r"\*(.+?)\*", r"\1", text)
         text = re.sub(r"`(.+?)`", r"\1", text)
@@ -396,6 +392,8 @@ class CareerAgent:
             logger.debug("Sanitized reply: %r -> %r", original[:120], out[:120])
         return out
 
+    # ---------- парсинг JSON ----------
+
     @staticmethod
     def _extract_json(raw_text: str) -> Optional[str]:
         cleaned = re.sub(r"```json\s*|\s*```", "", raw_text).strip()
@@ -407,7 +405,6 @@ class CareerAgent:
 
     @staticmethod
     def _clean_trailing_commas(candidate: str) -> str:
-        """Убирает висячие запятые перед } и ] — частая беда LLM."""
         return re.sub(r",\s*([}\]])", r"\1", candidate)
 
     def _parse_and_validate(self, raw_text: str) -> Optional[RoadmapPayload]:
@@ -500,12 +497,19 @@ class CareerAgent:
         filled_slots: Optional[Set[str]] = None,
     ) -> str:
         turns = self._count_user_turns(history)
+        print(
+            f"[CHAT] turns={turns}, max={self.max_questions}, "
+            f"history_len={len(history)}",
+            flush=True,
+        )
+
         facts = self._profile_facts(user_profile)
         asked = self._collect_asked_questions(history)
 
         # 1) Жёсткий финал по лимиту
         if turns >= self.max_questions:
             METRICS.inc("dialogues_finished_within_6")
+            print("[CHAT] finish: turns >= max_questions", flush=True)
             return FINISH_MESSAGE
 
         # 2) Ранний финал при полном профиле
@@ -519,11 +523,11 @@ class CareerAgent:
         )
         if profile_ready and turns >= self.min_turns_before_early_finish:
             METRICS.inc("dialogues_finished_within_6")
+            print("[CHAT] finish: profile_ready + turns >= min", flush=True)
             return FINISH_MESSAGE
 
         remaining = self.max_questions - turns
 
-        # 3) Подсказка, какой слой копать
         next_slot = self._next_unfilled_slot(filled, asked)
         slot_hint = ""
         if next_slot:
@@ -535,13 +539,11 @@ class CareerAgent:
 
         facts_block = (
             "\n".join(f"- {k}: {v}" for k, v in facts.items())
-            if facts
-            else "- профиль пока пуст"
+            if facts else "- профиль пока пуст"
         )
         asked_block = (
             "\n".join(f"- {q}" for q in asked[-6:])
-            if asked
-            else "- (вопросов ещё не было)"
+            if asked else "- (вопросов ещё не было)"
         )
 
         system_prompt = (
@@ -558,8 +560,12 @@ class CareerAgent:
             "• Затем ровно ОДИН вопрос (до 15 слов), который НЕ дублирует "
             "известное и заданное.\n"
             "• Итого: не больше 2 предложений и 35 слов.\n"
-            "• Без списков, без цифр 1) 2) 3), без перечисления вузов/городов, "
-            "без канцелярита.\n"
+            "• Без списков, без цифр 1) 2) 3), без канцелярита.\n"
+            "• КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО называть конкретные профессии, вузы, "
+            "колледжи, курсы или города. Твоя задача — только задавать вопросы "
+            "о предметах, интересах, формате работы и ценностях.\n"
+            "• НЕ объясняй, что такое профессия, не рассказывай про неё. "
+            "Ты не справочник, ты наставник, который задаёт вопросы.\n"
             "• Если remaining == 0 — вместо вопроса напиши: "
             "«Отлично, я всё понял! Нажми зелёную кнопку "
             "«Сформировать персональную траекторию» ниже.»\n"
@@ -569,18 +575,26 @@ class CareerAgent:
             "ПРИМЕР ХОРОШЕГО ОТВЕТА:\n"
             "«Классно, что тебе нравится биология! А что ближе: медицина "
             "или экология?»\n\n"
-            "ПРИМЕР ПЛОХОГО (ТАК НЕЛЬЗЯ):\n"
-            "«Отлично! Биология — это прекрасный выбор. Давай разберёмся. "
-            "1) Тебе нравится медицина? 2) Или экология? 3) А может, "
-            "биотехнологии?»"
+            "ПРИМЕР ПЛОХОГО ОТВЕТА (ТАК НЕЛЬЗЯ):\n"
+            "«Системный аналитик — это специалист, который разбивает задачи "
+            "на части. Он работает с данными и требованиями. В Новосибирске "
+            "учат в НГУЭУ. Хочешь узнать про аналитика данных?»\n\n"
+            "ПРАВИЛЬНЫЙ ОТВЕТ НА ТОТ ЖЕ ВОПРОС:\n"
+            "«Отличный выбор! А что тебе ближе: работать с людьми или "
+            "с данными?»"
         )
 
         raw = self._call_llm(
             [{"role": "system", "content": system_prompt}] + history,
             model=self.chat_model,
-            temperature=0.3,
+            temperature=0.1,
         )
-        reply = self._shorten_reply(raw, max_sentences=2, max_words=40)
+        reply = self._shorten_reply(raw, max_sentences=2, max_words=35)
+        print(
+            f"[CHAT] reply_words={len(reply.split())}, "
+            f"preview={reply[:100]!r}",
+            flush=True,
+        )
         METRICS.observe_reply(len(reply.split()))
         return reply
 
@@ -593,7 +607,6 @@ class CareerAgent:
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
         METRICS.inc("roadmap_attempts")
-        # обрезаем каталог по элементам, чтобы не порвать JSON посередине
         trimmed_catalog = catalog_data[:25]
         catalog_str = json.dumps(trimmed_catalog, ensure_ascii=False)[:11000]
         dialogue_str = "\n".join(
@@ -687,7 +700,6 @@ class CareerAgent:
             METRICS.inc("roadmap_valid_first_try")
             return parsed.model_dump()
 
-        # Один retry с явным описанием требований к схеме
         logger.info("generate_roadmap: retry после невалидного ответа.")
         retry_prompt = (
             "Предыдущий ответ не прошёл валидацию JSON. Верни ТОЛЬКО валидный "
