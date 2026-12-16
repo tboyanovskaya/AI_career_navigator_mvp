@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Optional, Set, Tuple
 from dotenv import load_dotenv
 from gigachat import GigaChat
 from pydantic import BaseModel, Field, field_validator, ValidationError
+__version__ = "2.1.0"
 
 load_dotenv()
 
@@ -230,7 +231,9 @@ class CareerAgent:
         self.pro_model = "GigaChat-3-Pro"
         self.max_questions = max_questions
         self.min_turns_before_early_finish = min_turns_before_early_finish
-
+        logger.warning("CareerAgent v%s loaded, max_questions=%s",
+                       __version__, self.max_questions)
+    
     # ---------- инфраструктура ----------
 
     def _call_llm(
@@ -322,52 +325,76 @@ class CareerAgent:
     def _shorten_reply(
         text: str,
         max_sentences: int = 2,
-        max_words: int = 40,
+        max_words: int = 35,
     ) -> str:
         """
-        Обрезает ответ LLM, но гарантированно сохраняет финальное предложение-
-        вопрос целиком, чтобы вопрос не превратился в огрызок.
+        Жёсткий санитайзер ответа LLM:
+        - чистит markdown и эмодзи;
+        - оставляет только первое предложение-поддержку и ОДИН вопрос;
+        - режет по словам, но вопрос сохраняет целиком.
         """
         original = text
+
+        # 1) чистим markdown-разметку
+        text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+        text = re.sub(r"\*(.+?)\*", r"\1", text)
+        text = re.sub(r"`(.+?)`", r"\1", text)
+        text = re.sub(r"^#+\s*", "", text, flags=re.M)
+
+        # 2) чистим эмодзи
+        text = re.sub(
+            r"[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF]",
+            "",
+            text,
+        )
+
+        # 3) нормализуем пробелы
         text = re.sub(r"\s+", " ", text).strip()
-        # убираем маркированные списки, если модель всё же их вставила
+
+        # 4) вырезаем маркированные списки
         text = re.sub(r"(^|\n)\s*[\-\*\d\.\)]+\s*", " ", text)
+
+        if not text:
+            return ""
+
+        # 5) делим на предложения
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
         if not sentences:
             return ""
 
-        # Выделяем последнее предложение с вопросом (если есть)
-        question_sentence: Optional[str] = None
-        for s in reversed(sentences):
-            if "?" in s or "？" in s:
-                question_sentence = s
-                break
+        # 6) отделяем вопросы от утверждений
+        questions = [s for s in sentences if "?" in s or "？" in s]
+        statements = [s for s in sentences if s not in questions]
 
-        # Берём первые max_sentences минус вопрос, если он есть
-        if question_sentence:
-            body_sentences = [s for s in sentences if s is not question_sentence]
-            body = " ".join(body_sentences[: max_sentences - 1]).strip()
-            out = (body + " " + question_sentence).strip() if body else question_sentence
+        # 7) берём последний вопрос; если в нём несколько «?» — оставляем первый
+        if questions:
+            q = questions[-1]
+            first_q = q.find("?")
+            if first_q != -1 and q.count("?") > 1:
+                q = q[: first_q + 1]
+            q_words = q.split()
+            if len(q_words) > 20:
+                q = " ".join(q_words[:20]).rstrip(",;:") + "?"
         else:
-            out = " ".join(sentences[:max_sentences]).strip()
+            q = ""
 
+        # 8) тело: только первое утверждение, если оно короткое
+        body = statements[0] if statements else ""
+        body_words = body.split()
+        if len(body_words) > 12:
+            body = " ".join(body_words[:12]).rstrip(",;:") + "…"
+
+        # 9) склейка
+        out = (body + " " + q).strip() if body and q else (q or body)
+
+        # 10) финальный предохранитель по словам
         words = out.split()
-        # Если слов слишком много — режем только body, вопрос оставляем целым
         if len(words) > max_words:
-            if question_sentence:
-                q_words = question_sentence.split()
-                budget = max(0, max_words - len(q_words))
-                body_words = " ".join(words[:budget]).rstrip(",;:")
-                out = (body_words + " " + question_sentence).strip() if body_words \
-                    else question_sentence
-            else:
-                out = " ".join(words[:max_words]).rstrip(",;:") + "…"
+            out = " ".join(words[:max_words]).rstrip(",;:") + "…"
 
         if out != original.strip():
             logger.debug("Sanitized reply: %r -> %r", original[:120], out[:120])
         return out
-
-    # ---------- парсинг JSON ----------
 
     @staticmethod
     def _extract_json(raw_text: str) -> Optional[str]:
