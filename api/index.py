@@ -17,7 +17,13 @@ import modules.db as db_module
 if os.environ.get("VERCEL") or not os.access(ROOT_DIR, os.W_OK):
     db_module.DB_PATH = "/tmp/career_navigator.db"
 
-from modules.ai_agent import CareerAgent
+# Умный импорт: сначала берём копию из папки api/ (чтобы Vercel точно упаковал),
+# а если её нет (локальный запуск) — из modules/
+try:
+    from api.ai_agent import CareerAgent
+except ImportError:
+    from modules.ai_agent import CareerAgent
+
 from modules.file_parser import extract_text_from_file
 from modules.db import (
     create_session,
@@ -41,7 +47,13 @@ app.add_middleware(
 MAX_REQUESTS_PER_SESSION = 20
 agent = CareerAgent()
 
-CATALOG_PATH = os.path.join(ROOT_DIR, "data", "catalog_nsk.json")
+# Умный поиск каталога: сначала рядом с index.py (в api/), потом в корневой data/
+_local_catalog = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalog_nsk.json")
+if os.path.exists(_local_catalog):
+    CATALOG_PATH = _local_catalog
+else:
+    CATALOG_PATH = os.path.join(ROOT_DIR, "data", "catalog_nsk.json")
+
 with open(CATALOG_PATH, "r", encoding="utf-8") as f:
     CATALOG_DATA = json.load(f)
 
@@ -146,7 +158,6 @@ def api_chat(req: ChatRequest):
     merged_profile = {**sess["user_profile"], **req.user_profile}
     history = sess["chat_history"] + [{"role": "user", "content": req.message}]
 
-    # Передаём filled_slots, чтобы агент знал, какие слоты уже закрыты профилем
     filled_slots = agent._filled_slots(merged_profile)
 
     print(
