@@ -33,6 +33,21 @@ RGB_MINT_BG = (236, 253, 245)# Нежно-мятный фон (#ECFDF5)
 RGB_LINK = (2, 132, 199)     # Синий для ссылок (#0284C7)
 
 
+def _find_logo_path() -> str:
+    """Ищет файл логотипа logo.png в папке modules или корне проекта."""
+    base_dir = os.path.dirname(__file__)
+    candidates = [
+        os.path.join(base_dir, "logo.png"),
+        os.path.join(base_dir, "logo.jpg"),
+        os.path.join(os.path.dirname(base_dir), "logo.png"),
+        os.path.join(os.path.dirname(base_dir), "assets", "logo.png"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return ""
+
+
 # ==========================================
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДЛЯ DOCX (XML)
 # ==========================================
@@ -108,35 +123,51 @@ def _add_styled_run(p, text: str, size: float = 10.5, bold: bool = False,
 def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any], signature: str = "") -> bytes:
     doc = Document()
 
-    # Настройка полей страницы
     for section in doc.sections:
         section.top_margin = Inches(0.6)
         section.bottom_margin = Inches(0.6)
         section.left_margin = Inches(0.65)
         section.right_margin = Inches(0.65)
 
-    # Приятный светлый фон документа
     _set_docx_page_background(doc, HEX_BG_PAGE)
 
-    # 1. ЯРКАЯ ШАПКА ДОКУМЕНТА
-    header_table = doc.add_table(rows=1, cols=1)
+    # 1. ЯРКАЯ ШАПКА ДОКУМЕНТА С ЛОГОТИПОМ В ПРАВОМ УГЛУ
+    header_table = doc.add_table(rows=1, cols=2)
     header_table.autofit = False
-    header_table.columns[0].width = Inches(7.2)
-    h_cell = header_table.cell(0, 0)
-    _set_cell_background(h_cell, HEX_HEADER_BG)
-    _set_cell_margins(h_cell, top=220, bottom=220, left=260, right=260)
+    header_table.columns[0].width = Inches(5.8)
+    header_table.columns[1].width = Inches(1.4)
 
-    p_brand = h_cell.paragraphs[0]
+    h_cell_left = header_table.cell(0, 0)
+    h_cell_right = header_table.cell(0, 1)
+
+    _set_cell_background(h_cell_left, HEX_HEADER_BG)
+    _set_cell_background(h_cell_right, HEX_HEADER_BG)
+    _set_cell_margins(h_cell_left, top=220, bottom=220, left=260, right=100)
+    _set_cell_margins(h_cell_right, top=180, bottom=180, left=80, right=220)
+
+    p_brand = h_cell_left.paragraphs[0]
     p_brand.paragraph_format.space_after = Pt(4)
     _add_styled_run(p_brand, "НАВИГАТОР ПРОФЕССИЙ • ТРАЕКТОРИЯ.ИИ", size=9.5, bold=True, color=(52, 211, 153))
 
-    p_title = h_cell.add_paragraph()
+    p_title = h_cell_left.add_paragraph()
     p_title.paragraph_format.space_after = Pt(6)
-    _add_styled_run(p_title, "Персональная образовательная траектория", size=18, bold=True, color=(255, 255, 255))
+    _add_styled_run(p_title, "Персональная образовательная траектория", size=17, bold=True, color=(255, 255, 255))
 
-    p_sub = h_cell.add_paragraph()
+    p_sub = h_cell_left.add_paragraph()
     p_sub.paragraph_format.space_after = Pt(0)
-    _add_styled_run(p_sub, "г. Новосибирск • Индивидуальный маршрут развития", size=10.5, color=(203, 213, 225))
+    _add_styled_run(p_sub, "г. Новосибирск • Индивидуальный маршрут развития", size=10, color=(203, 213, 225))
+
+    # Логотип в правой ячейке шапки
+    p_logo = h_cell_right.paragraphs[0]
+    p_logo.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_logo.paragraph_format.space_after = Pt(0)
+    logo_path = _find_logo_path()
+    if logo_path:
+        try:
+            run_logo = p_logo.add_run()
+            run_logo.add_picture(logo_path, width=Inches(0.85))
+        except Exception as e:
+            print(f"[DOCX Logo Warning]: {e}")
 
     doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
@@ -204,7 +235,7 @@ def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
 
         p_head = c_cell.paragraphs[0]
         p_head.paragraph_format.space_after = Pt(6)
-        _add_styled_run(p_head, f"• {prof.get('title', '')}  ", size=12, bold=True, color=RGB_HEADER)
+        _add_styled_run(p_head, f"{prof.get('title', '')}  ", size=12, bold=True, color=RGB_HEADER)
         _add_styled_run(
             p_head,
             f"[Совпадение: {prof.get('match_percent', 0)}%]",
@@ -214,7 +245,6 @@ def create_docx_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any]
             color=RGB_PRIMARY,
         )
 
-        # Буллиты внутри карточки профессии
         p_reason = c_cell.add_paragraph()
         p_reason.paragraph_format.left_indent = Inches(0.15)
         p_reason.paragraph_format.space_after = Pt(4)
@@ -323,10 +353,8 @@ class TrajectoryPDF(FPDF):
         self.use_custom_font = use_custom_font
 
     def header(self):
-        # Мягкий светло-голубой/серый фон на каждой странице вместо скучного белого
         self.set_fill_color(*RGB_BG_PAGE)
         self.rect(0, 0, 210, 297, style="F")
-        # Тонкая изумрудная полоска сверху на последующих страницах
         if self.page_no() > 1:
             self.set_fill_color(*RGB_PRIMARY)
             self.rect(0, 0, 210, 3, style="F")
@@ -337,7 +365,8 @@ class TrajectoryPDF(FPDF):
         self.set_font(font_family, size=8)
         self.set_text_color(*RGB_MUTED)
         self.cell(
-            0, 6,
+            0,
+            6,
             f"Траектория.ИИ • Навигатор профессий (г. Новосибирск)   |   Стр. {self.page_no()}",
             align="C",
         )
@@ -376,7 +405,6 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
         pdf.set_text_color(*RGB_HEADER)
         pdf.set_x(15)
         pdf.cell(180, 8, clean_txt(title), new_x="LMARGIN", new_y="NEXT")
-        # Цветное подчёркивание заголовка
         y_line = pdf.get_y()
         pdf.set_draw_color(*RGB_PRIMARY)
         pdf.set_line_width(0.7)
@@ -384,12 +412,6 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
         pdf.ln(3.5)
 
     def draw_card(lines: list, accent_color: tuple = RGB_PRIMARY, bg_color: tuple = (255, 255, 255)):
-        """
-        Рисует аккуратную белую карточку с цветной левой полосой и поддержкой
-        выделений (жирный, подчёркивание, цветные буллиты).
-        lines: список кортежей (text, style, size, color, indent)
-        """
-        # Предварительный расчёт высоты карточки, чтобы избежать разрыва посередине
         est_height = 6
         for text, style, size, _, indent in lines:
             pdf.set_font(font_family, style=style, size=size)
@@ -402,31 +424,34 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
             pdf.add_page()
 
         start_y = pdf.get_y()
-
         total_h = 4.0
         prepared_blocks = []
+
         for text, style, size, color, indent in lines:
             pdf.set_font(font_family, style=style, size=size)
             line_h = size * 0.45 + 1.3
             usable_w = 172 - indent
-            wrapped = pdf.multi_cell(w=usable_w, h=line_h, text=clean_txt(text), split_only=True)
+            wrapped = pdf.multi_cell(
+                w=usable_w,
+                h=line_h,
+                text=clean_txt(text),
+                split_only=True,
+            )
             if not wrapped:
                 wrapped = [""]
             prepared_blocks.append((wrapped, style, size, color, indent, line_h))
             total_h += len(wrapped) * line_h + 1.0
+
         total_h += 2.5
 
-        # Фон карточки
         pdf.set_fill_color(*bg_color)
         pdf.set_draw_color(203, 213, 225)
         pdf.set_line_width(0.25)
         pdf.rect(15, start_y, 180, total_h, style="FD")
 
-        # Яркая акцентная полоска слева
         pdf.set_fill_color(*accent_color)
         pdf.rect(15, start_y, 2.2, total_h, style="F")
 
-        # Отрисовка текста внутри карточки
         curr_y = start_y + 3.0
         for wrapped, style, size, color, indent, line_h in prepared_blocks:
             pdf.set_font(font_family, style=style, size=size)
@@ -441,39 +466,48 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
 
     pdf.add_page()
 
-    # 1. КОНТРАСТНАЯ ШАПКА НА ПЕРВОЙ СТРАНИЦЕ
+    # 1. КОНТРАСТНАЯ ШАПКА НА ПЕРВОЙ СТРАНИЦЕ С ЛОГОТИПОМ В ПРАВОМ УГЛУ
     pdf.set_fill_color(*RGB_HEADER)
     pdf.rect(15, 14, 180, 32, style="F")
-    # Изумрудная полоса снизу шапки
     pdf.set_fill_color(*RGB_PRIMARY)
     pdf.rect(15, 44.5, 180, 1.5, style="F")
 
     pdf.set_xy(21, 18)
     pdf.set_font(font_family, style="B", size=9)
     pdf.set_text_color(52, 211, 153)
-    pdf.cell(168, 5, clean_txt("НАВИГАТОР ПРОФЕССИЙ  •  ТРАЕКТОРИЯ.ИИ"))
+    pdf.cell(140, 5, clean_txt("НАВИГАТОР ПРОФЕССИЙ  •  ТРАЕКТОРИЯ.ИИ"))
 
     pdf.set_xy(21, 24.5)
-    pdf.set_font(font_family, style="B", size=16)
+    pdf.set_font(font_family, style="B", size=15.5)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(168, 8, clean_txt("Персональная образовательная траектория"))
+    pdf.cell(140, 8, clean_txt("Персональная образовательная траектория"))
 
     pdf.set_xy(21, 34.5)
-    pdf.set_font(font_family, size=10)
+    pdf.set_font(font_family, size=9.8)
     pdf.set_text_color(203, 213, 225)
-    pdf.cell(168, 6, clean_txt("г. Новосибирск  •  Индивидуальный маршрут развития ученика"))
+    pdf.cell(140, 6, clean_txt("г. Новосибирск  •  Индивидуальный маршрут развития ученика"))
+
+    # Отрисовка логотипа в правом углу шапки PDF
+    logo_path = _find_logo_path()
+    if logo_path:
+        try:
+            pdf.image(logo_path, x=167, y=18.5, w=22, h=22)
+        except Exception as e:
+            print(f"[PDF Logo Warning]: {e}")
 
     pdf.set_y(50)
 
     # 2. ПЛАШКА ПРОФИЛЯ УЧЕНИКА
     subjects = user_profile.get("subjects") or "определены в ходе интервью"
     profile_lines = []
+
     if signature and signature.strip():
         profile_lines.append((f"Ученик: {signature.strip()}", "B", 10.5, RGB_HEADER, 0))
+
     profile_lines.append((
         f"Класс: {user_profile.get('grade', '9 класс')}   |   "
         f"Цель: {user_profile.get('target_level', 'Вуз / ССУЗ')}",
-        "B", 10, RGB_PRIMARY, 0,
+        "B", 10, RGB_PRIMARY, 0
     ))
     profile_lines.append((f"Опорные предметы: {subjects}", "", 10, RGB_DARK, 0))
     draw_card(profile_lines, accent_color=RGB_PRIMARY, bg_color=RGB_MINT_BG)
@@ -482,19 +516,21 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
     draw_section_title("1. Вывод ИИ-наставника")
     draw_card(
         [(roadmap_data.get("summary", ""), "", 10, RGB_DARK, 0)],
-        accent_color=RGB_PRIMARY,
+        accent_color=RGB_PRIMARY
     )
 
     # 4. РАЗДЕЛ 2: РЕКОМЕНДУЕМЫЕ ПРОФЕССИИ
     draw_section_title("2. Рекомендуемые профессии")
+
     for prof in roadmap_data.get("top_professions", []):
         mistakes = prof.get("typical_mistakes", "")
         if isinstance(mistakes, list):
             mistakes = "; ".join(mistakes)
+
         prof_lines = [
             (
-                f"• {prof.get('title', '')}   [Совпадение: {prof.get('match_percent', 0)}%]",
-                "BU", 11.5, RGB_HEADER, 0,
+                f"{prof.get('title', '')}   [Совпадение: {prof.get('match_percent', 0)}%]",
+                "BU", 11.5, RGB_HEADER, 0
             ),
             (f"• Почему подходит: {prof.get('reason', '')}", "", 9.8, RGB_DARK, 2),
             (f"• Экзамены: {prof.get('exams', '')}", "B", 9.8, RGB_PRIMARY, 2),
@@ -504,24 +540,29 @@ def create_pdf_bytes(roadmap_data: Dict[str, Any], user_profile: Dict[str, Any],
 
     # 5. РАЗДЕЛ 3: ПОШАГОВЫЙ ПЛАН РАЗВИТИЯ
     draw_section_title("3. Пошаговый план развития (Новосибирск и онлайн)")
+
     for idx, step in enumerate(roadmap_data.get("roadmap_steps", []), start=1):
         step_num = step.get("step_number", idx)
         diff = f" ({step.get('difficulty')})" if step.get("difficulty") else ""
+
         step_lines = [
             (
                 f"ШАГ {step_num}  •  [{step.get('category', '')}] {step.get('title', '')}{diff}",
-                "BU", 10.8, RGB_HEADER, 0,
+                "BU", 10.8, RGB_HEADER, 0
             ),
             (f"• {step.get('description', '')}", "", 9.8, RGB_DARK, 2),
         ]
+
         if step.get("url"):
             step_lines.append((f"• Сайт / ресурс: {step.get('url')}", "U", 9.2, RGB_LINK, 2))
+
         draw_card(step_lines, accent_color=RGB_LINK)
 
     # 6. ДИСКЛЕЙМЕР
     pdf.ln(2)
     if pdf.get_y() > 265:
         pdf.add_page()
+
     pdf.set_font(font_family, style="I", size=8)
     pdf.set_text_color(*RGB_MUTED)
     pdf.set_x(15)
