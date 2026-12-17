@@ -22,21 +22,25 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: '#F8FAFC',
+  colorScheme: 'dark light',
+  themeColor: '#0b1120',
 }
 
-// Скрипт до отрисовки: ставит класс .dark, если тема сохранена или системная тёмная.
-// Это убирает «вспышку» светлой темы при загрузке в тёмном режиме.
+// Тёмная тема по умолчанию: если пользователь явно не выбрал светлую,
+// ставим класс .dark ещё до первой отрисовки — без «вспышки».
 const themeInitScript = `
 (function() {
   try {
     var saved = localStorage.getItem('theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (saved === 'dark' || (!saved && prefersDark)) {
+    // По умолчанию — тёмная. Светлая только если пользователь явно её выбрал.
+    if (saved === 'light') {
+      document.documentElement.classList.remove('dark');
+    } else {
       document.documentElement.classList.add('dark');
     }
-  } catch (e) {}
+  } catch (e) {
+    document.documentElement.classList.add('dark');
+  }
 })();
 `
 

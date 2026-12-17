@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator, ValidationError
 
 load_dotenv()
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 logger = logging.getLogger("career_agent")
 if not logger.handlers:
@@ -28,37 +28,18 @@ MAX_QUESTIONS = 6
 MIN_TURNS_BEFORE_EARLY_FINISH = 3
 
 ALLOWED_DOMAINS: Tuple[str, ...] = (
-    "nsu.ru",
-    "nstu.ru",
-    "nsuada.ru",
-    "nspu.ru",
-    "ngmu.ru",
-    "nsuem.ru",
-    "sgugit.ru",
-    "sibstrin.ru",
-    "stu.ru",
-    "sibsutis.ru",
-    "nsau.edu.ru",
-    "nke.ru",
-    "natk.ru",
-    "medcol.ru",
-    "ntek.ru",
-    "nmt.edu.ru",
-    "altairdonso.ru",
-    "kvantorium54.ru",
-    "itcube54.ru",
-    "sirius.online",
-    "olimpiada.ru",
-    "ntcontest.ru",
-    "postupi.online",
-    "vuzopedia.ru",
-    "hse.ru",
+    "nsu.ru", "nstu.ru", "nsuada.ru", "nspu.ru", "ngmu.ru", "nsuem.ru",
+    "sgugit.ru", "sibstrin.ru", "stu.ru", "sibsutis.ru", "nsau.edu.ru",
+    "nke.ru", "natk.ru", "medcol.ru", "ntek.ru", "nmt.edu.ru",
+    "altairdonso.ru", "kvantorium54.ru", "itcube54.ru", "sirius.online",
+    "olimpiada.ru", "ntcontest.ru", "postupi.online", "vuzopedia.ru", "hse.ru",
 )
 
 SAFE_FALLBACK_URL = "https://olimpiada.ru"
 
 ALLOWED_CATEGORIES = {"Бесплатный курс", "Олимпиада", "Вуз / ССУЗ"}
 ALLOWED_DIFFICULTIES = {"Базовый", "Средний", "Продвинутый"}
+ALLOWED_SCOPES = {"широкое", "прикладное"}
 
 QUESTION_BANK: Dict[str, List[str]] = {
     "interests": [
@@ -139,6 +120,15 @@ class Profession(BaseModel):
     reason: str
     exams: str
     typical_mistakes: str
+    scope: Optional[str] = None  # "широкое" | "прикладное"
+
+    @field_validator("scope")
+    @classmethod
+    def _scope_ok(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v_lower = v.strip().lower()
+        return v_lower if v_lower in ALLOWED_SCOPES else None
 
 
 class RoadmapStep(BaseModel):
@@ -183,11 +173,8 @@ class RoadmapPayload(BaseModel):
     @classmethod
     def _radar_ok(cls, v: Dict[str, int]) -> Dict[str, int]:
         required = {
-            "IT и данные",
-            "Инженерия и техника",
-            "Естественные науки и биомед",
-            "Экономика и управление",
-            "Гуманитарные науки и дизайн",
+            "IT и данные", "Инженерия и техника", "Естественные науки и биомед",
+            "Экономика и управление", "Гуманитарные науки и дизайн",
         }
         cleaned: Dict[str, int] = {}
         for k in required:
@@ -203,7 +190,11 @@ class RoadmapPayload(BaseModel):
     def _prof_ok(cls, v: List[Profession]) -> List[Profession]:
         if not v:
             raise ValueError("Список профессий пуст")
-        return v[:5]
+        # Сортируем: сначала широкие, потом прикладные
+        def sort_key(p: Profession):
+            return 0 if (p.scope or "").lower() == "широкое" else 1
+        v_sorted = sorted(v, key=sort_key)
+        return v_sorted[:5]
 
     @field_validator("roadmap_steps")
     @classmethod
@@ -233,8 +224,6 @@ class CareerAgent:
             flush=True,
         )
 
-    # ---------- инфраструктура ----------
-
     def _call_llm(
         self,
         messages: List[Dict[str, str]],
@@ -254,7 +243,6 @@ class CareerAgent:
         if not credentials:
             raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в окружении!")
 
-        # ВАЖНО: temperature передаётся в chat(), а не в конструктор GigaChat()
         with GigaChat(
             credentials=credentials,
             scope=scope,
@@ -266,8 +254,6 @@ class CareerAgent:
                 "temperature": temperature,
             })
             return response.choices[0].message.content
-
-    # ---------- утилиты ----------
 
     @staticmethod
     def _count_user_turns(history: List[Dict[str, str]]) -> int:
@@ -353,16 +339,13 @@ class CareerAgent:
         if not text:
             return ""
 
-        # 5) делим на предложения
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
         if not sentences:
             return ""
 
-        # 6) отделяем вопросы от утверждений
         questions = [s for s in sentences if "?" in s or "？" in s]
         statements = [s for s in sentences if s not in questions]
 
-        # 7) берём последний вопрос; если в нём несколько «?» — оставляем первый
         if questions:
             q = questions[-1]
             first_q = q.find("?")
@@ -374,16 +357,13 @@ class CareerAgent:
         else:
             q = ""
 
-        # 8) тело: только первое утверждение, если оно короткое
         body = statements[0] if statements else ""
         body_words = body.split()
         if len(body_words) > 12:
             body = " ".join(body_words[:12]).rstrip(",;:") + "…"
 
-        # 9) склейка
         out = (body + " " + q).strip() if body and q else (q or body)
 
-        # 10) финальный предохранитель по словам
         words = out.split()
         if len(words) > max_words:
             out = " ".join(words[:max_words]).rstrip(",;:") + "…"
@@ -391,8 +371,6 @@ class CareerAgent:
         if out != original.strip():
             logger.debug("Sanitized reply: %r -> %r", original[:120], out[:120])
         return out
-
-    # ---------- парсинг JSON ----------
 
     @staticmethod
     def _extract_json(raw_text: str) -> Optional[str]:
@@ -432,8 +410,7 @@ class CareerAgent:
                 "профиля или нажать «Пересчитать план с ИИ»."
             ),
             skills_radar={
-                "IT и данные": 50,
-                "Инженерия и техника": 50,
+                "IT и данные": 50, "Инженерия и техника": 50,
                 "Естественные науки и биомед": 50,
                 "Экономика и управление": 50,
                 "Гуманитарные науки и дизайн": 50,
@@ -444,44 +421,30 @@ class CareerAgent:
                     match_percent=85,
                     reason="На основе указанных предметов и интересов.",
                     exams="Профильные предметы ЕГЭ / ОГЭ",
-                    typical_mistakes=(
-                        "Поздний выбор экзаменов и пропуск отборочных этапов "
-                        "олимпиад осенью."
-                    ),
+                    typical_mistakes="Поздний выбор экзаменов и пропуск отборочных этапов олимпиад осенью.",
+                    scope="широкое",
                 )
             ],
             roadmap_steps=[
                 RoadmapStep(
-                    step_number=1,
-                    category="Бесплатный курс",
+                    step_number=1, category="Бесплатный курс",
                     title="Региональный центр «Альтаир» — профильные программы (Осень)",
                     difficulty="Базовый",
-                    description=(
-                        "Сентябрь–октябрь: подать заявку на профильную смену "
-                        "или кружок."
-                    ),
+                    description="Сентябрь–октябрь: подать заявку на профильную смену или кружок.",
                     url="https://altairdonso.ru",
                 ),
                 RoadmapStep(
-                    step_number=2,
-                    category="Олимпиада",
+                    step_number=2, category="Олимпиада",
                     title="Перечневая олимпиада школьников РСОШ (Осень–Зима)",
                     difficulty="Средний",
-                    description=(
-                        "Ноябрь–февраль: участие в отборочном и заключительном "
-                        "этапах для льгот при поступлении."
-                    ),
+                    description="Ноябрь–февраль: участие в отборочном и заключительном этапах.",
                     url="https://olimpiada.ru",
                 ),
                 RoadmapStep(
-                    step_number=3,
-                    category="Вуз / ССУЗ",
+                    step_number=3, category="Вуз / ССУЗ",
                     title="Профильный вуз или колледж Новосибирска (Весна–Лето)",
                     difficulty="Продвинутый",
-                    description=(
-                        "Март–июль: день открытых дверей, сбор портфолио "
-                        "и подача документов."
-                    ),
+                    description="Март–июль: день открытых дверей, сбор портфолио и подача документов.",
                     url="https://nsu.ru",
                 ),
             ],
@@ -506,13 +469,11 @@ class CareerAgent:
         facts = self._profile_facts(user_profile)
         asked = self._collect_asked_questions(history)
 
-        # 1) Жёсткий финал по лимиту
         if turns >= self.max_questions:
             METRICS.inc("dialogues_finished_within_6")
             print("[CHAT] finish: turns >= max_questions", flush=True)
             return FINISH_MESSAGE
 
-        # 2) Ранний финал при полном профиле
         filled = (
             filled_slots
             if filled_slots is not None
@@ -527,7 +488,6 @@ class CareerAgent:
             return FINISH_MESSAGE
 
         remaining = self.max_questions - turns
-
         next_slot = self._next_unfilled_slot(filled, asked)
         slot_hint = ""
         if next_slot:
@@ -589,6 +549,13 @@ class CareerAgent:
             model=self.chat_model,
             temperature=0.1,
         )
+        # Гарантия, что ответ содержит вопрос, если диалог ещё не завершён
+        if "?" not in raw and "？" not in raw and remaining > 1:
+            fallback_q = QUESTION_BANK.get(
+                next_slot or "interests",
+                ["А что тебе нравится в этом больше всего?"]
+            )[0]
+            raw = f"{raw.strip()} {fallback_q}"
         reply = self._shorten_reply(raw, max_sentences=2, max_words=35)
         print(
             f"[CHAT] reply_words={len(reply.split())}, "
@@ -640,10 +607,23 @@ class CareerAgent:
      финальный выбор предметов ЕГЭ/ОГЭ, сбор портфолио (ГТО, волонтёрство,
      дипломы).
    • Шаг 4–5 (Июнь – Июль): стратегия «План А + План Б» — подача документов
-     на основное направление и резервную программу в вузах/колледжах
-     Новосибирска.
+     на основное направление и резервную программу.
 4. ССЫЛКИ (url): Используй ТОЛЬКО точные корневые ссылки из справочника ниже
    без выдуманных длинных путей.
+5. ПРОФЕССИИ — ДВА СЛОЯ (строго):
+   Включи РОВНО 4–5 профессий:
+   • Слой «широкое» (2 профессии) — базовые направления подготовки в вузе/колледже,
+     из которых открывается несколько карьерных путей (например: «История»,
+     «Педагогическое образование (история)», «Прикладная математика и информатика»).
+   • Слой «прикладное» (2–3 профессии) — конкретные роли, где эта база становится
+     профессией (например: «Архивист», «Музейный работник», «Политолог-аналитик»,
+     «Аналитик данных», «Фармацевт»).
+   Для каждой профессии в поле "scope" укажи строго "широкое" или "прикладное".
+   НЕ включай профессии «на всякий случай» — только те, что реально следуют из ответов.
+   Если ученик указал историю/обществознание — включи направления: «История»,
+   «Политология», «Педагогическое образование (история)».
+   В поле "exams" обязательно перечисли конкретные предметы ЕГЭ/ОГЭ через запятую,
+   например: «История, Обществознание, Русский язык».
 
 ДАННЫЕ УЧЕНИКА:
 • Класс: {grade}
@@ -660,7 +640,7 @@ class CareerAgent:
 
 Верни СТРОГО валидный JSON без пояснений:
 {{
-  "summary": "2-3 предложения с аргументацией выбора под профиль ученика (учитывая грамоты/портфолио, если они есть).",
+  "summary": "2-3 предложения с аргументацией выбора под профиль ученика.",
   "skills_radar": {{
     "IT и данные": 0,
     "Инженерия и техника": 0,
@@ -670,18 +650,35 @@ class CareerAgent:
   }},
   "top_professions": [
     {{
-      "title": "Профессия 1",
+      "title": "Профессия 1 (широкая)",
+      "scope": "широкое",
       "match_percent": 92,
       "reason": "Аргументация",
-      "exams": "Конкретные предметы ЕГЭ/ОГЭ или творческий конкурс",
-      "typical_mistakes": "Конкретные ошибки абитуриентов именно этой специальности"
+      "exams": "История, Обществознание, Русский язык",
+      "typical_mistakes": "Конкретные ошибки абитуриентов"
+    }},
+    {{
+      "title": "Профессия 2 (широкая)",
+      "scope": "широкое",
+      "match_percent": 88,
+      "reason": "Аргументация",
+      "exams": "История, Обществознание, Русский язык",
+      "typical_mistakes": "Конкретные ошибки абитуриентов"
+    }},
+    {{
+      "title": "Профессия 3 (прикладная)",
+      "scope": "прикладное",
+      "match_percent": 85,
+      "reason": "Аргументация",
+      "exams": "История, Обществознание, Русский язык",
+      "typical_mistakes": "Конкретные ошибки абитуриентов"
     }}
   ],
   "roadmap_steps": [
     {{
       "step_number": 1,
       "category": "Бесплатный курс",
-      "title": "Конкретное название курса, олимпиады РСОШ или вуза/ссуза",
+      "title": "Конкретное название курса, олимпиады или вуза/ссуза",
       "difficulty": "Базовый",
       "description": "Сентябрь–октябрь: конкретное действие",
       "url": "https://..."
@@ -689,8 +686,8 @@ class CareerAgent:
   ]
 }}
 
-Включи 3 профессии и 4–5 шагов. Category: только "Бесплатный курс", "Олимпиада"
-или "Вуз / ССУЗ". Difficulty: только "Базовый", "Средний" или "Продвинутый".
+Category: только "Бесплатный курс", "Олимпиада" или "Вуз / ССУЗ".
+Difficulty: только "Базовый", "Средний" или "Продвинутый".
 """
         raw = self._call_llm(
             [{"role": "user", "content": prompt}], self.pro_model, 0.3
@@ -705,9 +702,10 @@ class CareerAgent:
             "Предыдущий ответ не прошёл валидацию JSON. Верни ТОЛЬКО валидный "
             "JSON строго по схеме выше. Проверь, что:\n"
             "- skills_radar содержит ровно 5 ключей и значения 0..100;\n"
-            "- top_professions: 1–5 элементов, match_percent 0..100;\n"
-            "- roadmap_steps: 3–6 элементов, category из допустимых, "
-            "difficulty из допустимых, url — https:// с доменом из белого списка;\n"
+            "- top_professions: 4–5 элементов, match_percent 0..100, "
+            "у каждой указан scope (широкое/прикладное);\n"
+            "- roadmap_steps: 3–6 элементов, category и difficulty из допустимых, "
+            "url — https:// с доменом из белого списка;\n"
             "- step_number отсортирован по возрастанию.\n\n"
             "Исходный запрос:\n" + prompt
         )
@@ -762,6 +760,7 @@ class CareerAgent:
   без выдуманных путей.
 • Категории: "Бесплатный курс", "Олимпиада", "Вуз / ССУЗ".
 • Сложность: "Базовый", "Средний", "Продвинутый".
+• Профессии: сохраняй разделение на "широкое" и "прикладное" (поле scope).
 
 ТЕКУЩИЙ ПЛАН (JSON):
 {plan_str}

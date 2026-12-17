@@ -9,20 +9,18 @@ type Props = {
 }
 
 export function ThemeToggle({ className }: Props) {
-  const [isDark, setIsDark] = useState(false)
+  // По умолчанию считаем, что тема тёмная (как в layout.tsx)
+  const [isDark, setIsDark] = useState(true)
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     const root = document.documentElement
     const saved = localStorage.getItem('theme')
-    const prefersDark =
-      saved === 'dark' ||
-      (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    // Тёмная по умолчанию; светлая — только если пользователь явно выбрал
+    const shouldBeDark = saved !== 'light'
 
-    if (prefersDark) {
-      root.classList.add('dark')
-      setIsDark(true)
-    }
+    root.classList.toggle('dark', shouldBeDark)
+    setIsDark(shouldBeDark)
     setMounted(true)
   }, [])
 
@@ -35,7 +33,6 @@ export function ThemeToggle({ className }: Props) {
   }
 
   if (!mounted) {
-    // чтобы не было рассинхрона гидратации — рендерим заглушку того же размера
     return (
       <button
         type="button"

@@ -90,8 +90,8 @@ export function TrajectoryTab({
       </div>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Топ-3 подходящие профессии</h2>
-        <div className="grid gap-4 md:grid-cols-3">
+        <h2 className="text-lg font-semibold">Подходящие направления и профессии</h2>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {safeProfessions.map((p) => (
             <ProfessionCard key={p.title} {...p} />
           ))}
