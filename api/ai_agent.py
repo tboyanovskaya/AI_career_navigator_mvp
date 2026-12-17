@@ -4,6 +4,8 @@ import re
 import asyncio
 import logging
 import threading
+import time
+_LLM_LOCK = threading.Lock()
 from collections import Counter
 from typing import List, Dict, Any, Optional, Set, Tuple
 
@@ -243,17 +245,25 @@ class CareerAgent:
         if not credentials:
             raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в окружении!")
 
-        with GigaChat(
-            credentials=credentials,
-            scope=scope,
-            model=model,
-            verify_ssl_certs=False,
-        ) as giga:
-            response = giga.chat({
-                "messages": messages,
-                "temperature": temperature,
-            })
-            return response.choices[0].message.content
+        for attempt in range(4):
+            try:
+                with _LLM_LOCK:
+                    with GigaChat(
+                        credentials=credentials,
+                        scope=scope,
+                        model=model,
+                        verify_ssl_certs=False,
+                    ) as giga:
+                        response = giga.chat({
+                            "messages": messages,
+                            "temperature": temperature,
+                        })
+                        return response.choices[0].message.content
+            except Exception as e:
+                if ("429" in str(e) or "Too Many Requests" in str(e)) and attempt < 3:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise
 
     @staticmethod
     def _count_user_turns(history: List[Dict[str, str]]) -> int:

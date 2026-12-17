@@ -4,6 +4,8 @@ import re
 import asyncio
 import logging
 import threading
+import time
+_LLM_LOCK = threading.Lock()
 from collections import Counter
 from typing import List, Dict, Any, Optional, Set, Tuple
 
@@ -224,38 +226,53 @@ class CareerAgent:
             flush=True,
         )
 
-    def _call_llm(
+        def _call_llm(
         self,
         messages: List[Dict[str, str]],
         model: str,
         temperature: float = 0.4,
     ) -> str:
-        try:
-            asyncio.get_event_loop()
-        except RuntimeError:
-            asyncio.set_event_loop(asyncio.new_event_loop())
+            try:
+                asyncio.get_event_loop()
+            except RuntimeError:
+                asyncio.set_event_loop(asyncio.new_event_loop())
 
-        credentials = os.getenv("GIGACHAT_CREDENTIALS", "").strip()
-        if credentials.startswith("Basic "):
-            credentials = credentials.replace("Basic ", "", 1).strip()
-        scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS").strip()
+            credentials = os.getenv("GIGACHAT_CREDENTIALS", "").strip()
+            if credentials.startswith("Basic "):
+                credentials = credentials.replace("Basic ", "", 1).strip()
+            scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS").strip()
 
-        if not credentials:
-            raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в окружении!")
+            if not credentials:
+                raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в окружении!")
 
-        with GigaChat(
-            credentials=credentials,
-            scope=scope,
-            model=model,
-            verify_ssl_certs=False,
-        ) as giga:
-            response = giga.chat({
-                "messages": messages,
-                "temperature": temperature,
-            })
-            return response.choices[0].message.content
+            last_err: Optional[Exception] = None
+            for attempt in range(4):
+                try:
+                    with _LLM_LOCK:
+                        with GigaChat(
+                            credentials=credentials,
+                            scope=scope,
+                            model=model,
+                            verify_ssl_certs=False,
+                        ) as giga:
+                            response = giga.chat({
+                                "messages": messages,
+                                "temperature": temperature,
+                            })
+                            return response.choices[0].message.content
+                except Exception as e:
+                    last_err = e
+                    err_str = str(e)
+                    if "429" in err_str or "Too Many Requests" in err_str:
+                        if attempt < 3:
+                            time.sleep(1.5 * (attempt + 1))
+                            continue
+                        raise RuntimeError(
+                            "ИИ-наставник сейчас отвечает другому ученику. Подождите 2–3 секунды и нажмите кнопку ещё раз."
+                        )
+                    raise e
+            raise last_err
 
-    @staticmethod
     def _count_user_turns(history: List[Dict[str, str]]) -> int:
         return sum(1 for m in history if m.get("role") == "user")
 
