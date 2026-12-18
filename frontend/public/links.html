@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Траектория.ИИ — материалы проекта</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #2dd4bf;
+      --accent-dark: #0d5c56;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 20% 0%, rgba(45, 212, 191, 0.12), transparent 50%),
+        radial-gradient(circle at 80% 100%, rgba(45, 212, 191, 0.08), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      padding: 48px 20px;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      background: rgba(45, 212, 191, 0.08);
+      color: var(--accent); font-size: 13px; font-weight: 500;
+      margin-bottom: 20px;
+    }
+    .badge span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
+    .subtitle { color: var(--muted); font-size: 16px; margin: 0 0 36px; }
+    .links { display: flex; flex-direction: column; gap: 14px; }
+    a.card {
+      display: block; text-decoration: none; color: inherit;
+      padding: 20px 22px; border-radius: 18px;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0));
+      backdrop-filter: blur(8px);
+      transition: border-color 0.2s, transform 0.15s, background 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+    a.card:hover {
+      border-color: var(--accent);
+      background: rgba(45, 212, 191, 0.06);
+      transform: translateY(-2px);
+    }
+    /* MVP — главная карточка */
+    a.card.primary {
+      border-color: rgba(45, 212, 191, 0.6);
+      background: linear-gradient(180deg, rgba(45, 212, 191, 0.10), rgba(45, 212, 191, 0.02));
+      box-shadow: 0 0 24px rgba(45, 212, 191, 0.18);
+    }
+    a.card.primary:hover {
+      border-color: var(--accent);
+      background: rgba(45, 212, 191, 0.14);
+      box-shadow: 0 0 32px rgba(45, 212, 191, 0.28);
+    }
+    .primary-badge {
+      position: absolute; top: 14px; right: 16px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(45, 212, 191, 0.12);
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      padding: 3px 8px; border-radius: 999px;
+    }
+    .card-title { font-size: 17px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+    .card-desc { font-size: 14px; color: var(--muted); }
+    .card-arrow { float: right; color: var(--accent); font-size: 18px; margin-top: 2px; }
+    footer {
+      margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 13px;
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="badge"><span></span> Проект Траектория.ИИ · 7 артефактов</div>
+    <h1>Материалы проекта</h1>
+    <p class="subtitle">Все ссылки и артефакты в одном месте</p>
+
+    <div class="links">
+      <!-- 1. MVP — главный, первый, выделен -->
+      <a class="card primary" href="https://aicareernavigatormvp.vercel.app" target="_blank" rel="noopener">
+        <span class="primary-badge">Главное</span>
+        <span class="card-arrow">→</span>
+        <p class="card-title">🚀 Работающий веб-сервис (MVP)</p>
+        <p class="card-desc"> интервью, траектория, экспорт</p>
+      </a>
+
+      <a class="card" href="ЗАМЕНИТЕ_НА_ССЫЛКУ_НА_ВИДЕО" target="_blank" rel="noopener">
+        <span class="card-arrow">→</span>
+        <p class="card-title">🎬 Скринкаст демонстрации</p>
+        <p class="card-desc">Видео-прохождение: интервью, траектория, экспорт</p>
+      </a>
+
+      <a class="card" href="https://github.com/tboyanovskaya/AI_career_navigator_mvp" target="_blank" rel="noopener">
+        <span class="card-arrow">→</span>
+        <p class="card-title">💻 GitHub-репозиторий с кодом</p>
+        <p class="card-desc">Frontend, backend, тесты, инфраструктура</p>
+      </a>
+
+      <a class="card" href="https://github.com/tboyanovskaya/AI_career_navigator_mvp/blob/main/README.md" target="_blank" rel="noopener">
+        <span class="card-arrow">→</span>
+        <p class="card-title">📄 README.md</p>
+        <p class="card-desc">Описание проекта, установка, запуск, архитектура</p>
+      </a>
+
+      <a class="card" href="https://docs.yandex.ru/edit/d/6cPy66gb4E4XlenB7g0J9SPegnqahzm72s0qoIz-cKg6Q0ZoUmhnWW14QQ?from_public=1" target="_blank" rel="noopener">
+        <span class="card-arrow">→</span>
+        <p class="card-title">📋 Карточка прототипа</p>
+        <p class="card-desc">Проблема, сегменты, образ продукта, эффект</p>
+      </a>
+
+      <a class="card" href="https://forms.yandex.ru/u/6b193ee349af4746423c7d91/" target="_blank" rel="noopener">
+        <span class="card-arrow">→</span>
+        <p class="card-title">📊 Продуктовый опрос</p>
+        <p class="card-desc">74 респондента: школьники, родители, педагоги</p>
+      </a>
+
+      <a class="card" href="https://docs.yandex.ru/view/d/tY3dV32XDrK3qluvExc8qyPegnqahzm72s0qoIz-cKg6ay1EXzY3QUFBUQ" target="_blank" rel="noopener">
+        <span class="card-arrow">→</span>
+        <p class="card-title">📈 Результаты опроса</p>
+        <p class="card-desc">Сводка ответов и выводы</p>
+      </a>
+    </div>
+
+    <footer>
+      <span>Команда DevChata, г. Новосибирск</span>
+      <a href="https://aicareernavigatormvp.vercel.app" target="_blank">Открыть Траектория.ИИ →</a>
+    </footer>
+  </div>
+</body>
+</html>
