@@ -5,7 +5,6 @@ import asyncio
 import logging
 import threading
 import time
-_LLM_LOCK = threading.Lock()
 from collections import Counter
 from typing import List, Dict, Any, Optional, Set, Tuple
 
@@ -15,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator, ValidationError
 
 load_dotenv()
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 logger = logging.getLogger("career_agent")
 if not logger.handlers:
@@ -24,17 +23,26 @@ if not logger.handlers:
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
 
+_LLM_LOCK = threading.Lock()
+
 # ============================ КОНСТАНТЫ ============================
 
 MAX_QUESTIONS = 6
 MIN_TURNS_BEFORE_EARLY_FINISH = 3
 
 ALLOWED_DOMAINS: Tuple[str, ...] = (
+    # вузы и ссузы Новосибирска
     "nsu.ru", "nstu.ru", "nsuada.ru", "nspu.ru", "ngmu.ru", "nsuem.ru",
     "sgugit.ru", "sibstrin.ru", "stu.ru", "sibsutis.ru", "nsau.edu.ru",
-    "nke.ru", "natk.ru", "medcol.ru", "ntek.ru", "nmt.edu.ru",
-    "altairdonso.ru", "kvantorium54.ru", "itcube54.ru", "sirius.online",
-    "olimpiada.ru", "ntcontest.ru", "postupi.online", "vuzopedia.ru", "hse.ru",
+    "nke.ru", "natk.ru", "medcol.ru", "ntek-nsk.ru", "npekspo.ru",
+    "printcollege.ru", "n-l-i.ru", "nsglinka.ru", "uor-nsk.ru",
+    "nkpis.ru", "ranepa.ru", "nso.ru",
+    # центры и курсы
+    "altairdonso.ru", "kvantorium54.ru", "itcube54.ru", "it-cube54.ru",
+    "sirius.online",
+    # олимпиады и агрегаторы
+    "olimpiada.ru", "ntcontest.ru", "postupi.online", "vuzopedia.ru",
+    "hse.ru", "bolshayaperemena.online",
 )
 
 SAFE_FALLBACK_URL = "https://olimpiada.ru"
@@ -192,7 +200,6 @@ class RoadmapPayload(BaseModel):
     def _prof_ok(cls, v: List[Profession]) -> List[Profession]:
         if not v:
             raise ValueError("Список профессий пуст")
-        # Сортируем: сначала широкие, потом прикладные
         def sort_key(p: Profession):
             return 0 if (p.scope or "").lower() == "широкое" else 1
         v_sorted = sorted(v, key=sort_key)
@@ -245,6 +252,7 @@ class CareerAgent:
         if not credentials:
             raise ValueError("Переменная GIGACHAT_CREDENTIALS не задана в окружении!")
 
+        last_err: Optional[Exception] = None
         for attempt in range(4):
             try:
                 with _LLM_LOCK:
@@ -260,10 +268,20 @@ class CareerAgent:
                         })
                         return response.choices[0].message.content
             except Exception as e:
-                if ("429" in str(e) or "Too Many Requests" in str(e)) and attempt < 3:
-                    time.sleep(1.5 * (attempt + 1))
-                    continue
-                raise
+                last_err = e
+                err_str = str(e)
+                if "429" in err_str or "Too Many Requests" in err_str:
+                    if attempt < 3:
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise RuntimeError(
+                        "ИИ-наставник сейчас отвечает другому ученику. "
+                        "Подождите 2–3 секунды и нажмите кнопку ещё раз."
+                    )
+                raise e
+        raise last_err
+
+    # ---------- утилиты ----------
 
     @staticmethod
     def _count_user_turns(history: List[Dict[str, str]]) -> int:
@@ -382,6 +400,8 @@ class CareerAgent:
             logger.debug("Sanitized reply: %r -> %r", original[:120], out[:120])
         return out
 
+    # ---------- парсинг JSON ----------
+
     @staticmethod
     def _extract_json(raw_text: str) -> Optional[str]:
         cleaned = re.sub(r"```json\s*|\s*```", "", raw_text).strip()
@@ -431,7 +451,10 @@ class CareerAgent:
                     match_percent=85,
                     reason="На основе указанных предметов и интересов.",
                     exams="Профильные предметы ЕГЭ / ОГЭ",
-                    typical_mistakes="Поздний выбор экзаменов и пропуск отборочных этапов олимпиад осенью.",
+                    typical_mistakes=(
+                        "Поздний выбор экзаменов и пропуск отборочных этапов "
+                        "олимпиад осенью."
+                    ),
                     scope="широкое",
                 )
             ],
@@ -440,21 +463,30 @@ class CareerAgent:
                     step_number=1, category="Бесплатный курс",
                     title="Региональный центр «Альтаир» — профильные программы (Осень)",
                     difficulty="Базовый",
-                    description="Сентябрь–октябрь: подать заявку на профильную смену или кружок.",
+                    description=(
+                        "Сентябрь–октябрь: подать заявку на профильную смену "
+                        "или кружок."
+                    ),
                     url="https://altairdonso.ru",
                 ),
                 RoadmapStep(
                     step_number=2, category="Олимпиада",
                     title="Перечневая олимпиада школьников РСОШ (Осень–Зима)",
                     difficulty="Средний",
-                    description="Ноябрь–февраль: участие в отборочном и заключительном этапах.",
+                    description=(
+                        "Ноябрь–февраль: участие в отборочном и заключительном "
+                        "этапах."
+                    ),
                     url="https://olimpiada.ru",
                 ),
                 RoadmapStep(
                     step_number=3, category="Вуз / ССУЗ",
                     title="Профильный вуз или колледж Новосибирска (Весна–Лето)",
                     difficulty="Продвинутый",
-                    description="Март–июль: день открытых дверей, сбор портфолио и подача документов.",
+                    description=(
+                        "Март–июль: день открытых дверей, сбор портфолио "
+                        "и подача документов."
+                    ),
                     url="https://nsu.ru",
                 ),
             ],
@@ -584,8 +616,8 @@ class CareerAgent:
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
         METRICS.inc("roadmap_attempts")
-        trimmed_catalog = catalog_data[:25]
-        catalog_str = json.dumps(trimmed_catalog, ensure_ascii=False)[:11000]
+        trimmed_catalog = catalog_data[:30]
+        catalog_str = json.dumps(trimmed_catalog, ensure_ascii=False)[:12000]
         dialogue_str = "\n".join(
             [f"{m['role']}: {m['content']}" for m in history]
         )
@@ -614,26 +646,20 @@ class CareerAgent:
    • Шаг 2 (Ноябрь – Февраль): участие в отборочных и заключительных этапах
      олимпиад РСОШ/ВсОШ, пробные ЕГЭ/ОГЭ.
    • Шаг 3 (Март – Май): дни открытых дверей в вузах/ссузах Новосибирска,
-     финальный выбор предметов ЕГЭ/ОГЭ, сбор портфолио (ГТО, волонтёрство,
-     дипломы).
-   • Шаг 4–5 (Июнь – Июль): стратегия «План А + План Б» — подача документов
-     на основное направление и резервную программу.
-4. ССЫЛКИ (url): Используй ТОЛЬКО точные корневые ссылки из справочника ниже
-   без выдуманных длинных путей.
+     финальный выбор предметов ЕГЭ/ОГЭ, сбор портфолио.
+   • Шаг 4–5 (Июнь – Июль): стратегия «План А + План Б» — подача документов.
+4. ССЫЛКИ (url): Используй ТОЛЬКО точные корневые ссылки из справочника ниже.
+   Если у записи url_status == "broken" — НЕ включай её в roadmap_steps.
+   Если url_status == "root_only" — можно включить, но в description укажи,
+   что точная страница может быть не найдена (ищи раздел на портале).
 5. ПРОФЕССИИ — ДВА СЛОЯ (строго):
    Включи РОВНО 4–5 профессий:
-   • Слой «широкое» (2 профессии) — базовые направления подготовки в вузе/колледже,
-     из которых открывается несколько карьерных путей (например: «История»,
-     «Педагогическое образование (история)», «Прикладная математика и информатика»).
-   • Слой «прикладное» (2–3 профессии) — конкретные роли, где эта база становится
-     профессией (например: «Архивист», «Музейный работник», «Политолог-аналитик»,
-     «Аналитик данных», «Фармацевт»).
+   • Слой «широкое» (2 профессии) — базовые направления подготовки.
+   • Слой «прикладное» (2–3 профессии) — конкретные роли.
    Для каждой профессии в поле "scope" укажи строго "широкое" или "прикладное".
-   НЕ включай профессии «на всякий случай» — только те, что реально следуют из ответов.
+   В поле "exams" перечисли конкретные предметы ЕГЭ/ОГЭ через запятую.
    Если ученик указал историю/обществознание — включи направления: «История»,
    «Политология», «Педагогическое образование (история)».
-   В поле "exams" обязательно перечисли конкретные предметы ЕГЭ/ОГЭ через запятую,
-   например: «История, Обществознание, Русский язык».
 
 ДАННЫЕ УЧЕНИКА:
 • Класс: {grade}
@@ -663,22 +689,6 @@ class CareerAgent:
       "title": "Профессия 1 (широкая)",
       "scope": "широкое",
       "match_percent": 92,
-      "reason": "Аргументация",
-      "exams": "История, Обществознание, Русский язык",
-      "typical_mistakes": "Конкретные ошибки абитуриентов"
-    }},
-    {{
-      "title": "Профессия 2 (широкая)",
-      "scope": "широкое",
-      "match_percent": 88,
-      "reason": "Аргументация",
-      "exams": "История, Обществознание, Русский язык",
-      "typical_mistakes": "Конкретные ошибки абитуриентов"
-    }},
-    {{
-      "title": "Профессия 3 (прикладная)",
-      "scope": "прикладное",
-      "match_percent": 85,
       "reason": "Аргументация",
       "exams": "История, Обществознание, Русский язык",
       "typical_mistakes": "Конкретные ошибки абитуриентов"
@@ -746,7 +756,7 @@ Difficulty: только "Базовый", "Средний" или "Продви
         user_profile: Dict[str, Any],
         catalog_data: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        trimmed_catalog = catalog_data[:20]
+        trimmed_catalog = catalog_data[:25]
         catalog_str = json.dumps(trimmed_catalog, ensure_ascii=False)[:10000]
         plan_str = json.dumps(current_plan, ensure_ascii=False)
         grade = user_profile.get("grade", "9 класс")
@@ -771,6 +781,7 @@ Difficulty: только "Базовый", "Средний" или "Продви
 • Категории: "Бесплатный курс", "Олимпиада", "Вуз / ССУЗ".
 • Сложность: "Базовый", "Средний", "Продвинутый".
 • Профессии: сохраняй разделение на "широкое" и "прикладное" (поле scope).
+• Если у записи каталога url_status == "broken" — не используй её.
 
 ТЕКУЩИЙ ПЛАН (JSON):
 {plan_str}
