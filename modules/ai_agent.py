@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator, ValidationError
 
 load_dotenv()
 
-__version__ = "2.3.0"
+__version__ = "2.3.1"
 
 logger = logging.getLogger("career_agent")
 if not logger.handlers:
@@ -50,6 +50,20 @@ SAFE_FALLBACK_URL = "https://olimpiada.ru"
 ALLOWED_CATEGORIES = {"Бесплатный курс", "Олимпиада", "Вуз / ССУЗ"}
 ALLOWED_DIFFICULTIES = {"Базовый", "Средний", "Продвинутый"}
 ALLOWED_SCOPES = {"широкое", "прикладное"}
+
+# Алиасы опечаток, которые допускает модель в названиях полей профессии.
+PROFESSION_KEY_ALIASES: Dict[str, str] = {
+    "typical_mistаки": "typical_mistakes",   # русские а/и
+    "typical_mistaki": "typical_mistakes",
+    "typical_mistake": "typical_mistakes",
+    "typical_mistakes_": "typical_mistakes",
+    "typicalmistakes": "typical_mistakes",
+    "ошибки": "typical_mistakes",
+    "exam": "exams",
+    "exams_": "exams",
+    "match_percent_": "match_percent",
+    "matchpercent": "match_percent",
+}
 
 QUESTION_BANK: Dict[str, List[str]] = {
     "interests": [
@@ -127,9 +141,9 @@ METRICS = _Metrics()
 class Profession(BaseModel):
     title: str
     match_percent: int = Field(ge=0, le=100)
-    reason: str
-    exams: str
-    typical_mistakes: str
+    reason: str = ""
+    exams: str = "Профильные предметы ЕГЭ / ОГЭ"
+    typical_mistakes: str = ""
     scope: Optional[str] = None  # "широкое" | "прикладное"
 
     @field_validator("scope")
@@ -139,6 +153,24 @@ class Profession(BaseModel):
             return None
         v_lower = v.strip().lower()
         return v_lower if v_lower in ALLOWED_SCOPES else None
+
+    @field_validator("typical_mistakes", mode="before")
+    @classmethod
+    def _coerce_mistakes(cls, v):
+        if v is None:
+            return ""
+        if isinstance(v, list):
+            return "; ".join(str(x) for x in v)
+        return str(v)
+
+    @field_validator("reason", "exams", mode="before")
+    @classmethod
+    def _coerce_str(cls, v, info):
+        if v is None:
+            return ""
+        if isinstance(v, list):
+            return "; ".join(str(x) for x in v)
+        return str(v)
 
 
 class RoadmapStep(BaseModel):
@@ -345,23 +377,17 @@ class CareerAgent:
     ) -> str:
         original = text
 
-        # 1) чистим markdown
         text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
         text = re.sub(r"\*(.+?)\*", r"\1", text)
         text = re.sub(r"`(.+?)`", r"\1", text)
         text = re.sub(r"^#+\s*", "", text, flags=re.M)
 
-        # 2) чистим эмодзи
         text = re.sub(
             r"[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF]",
             "",
             text,
         )
-
-        # 3) нормализуем пробелы
         text = re.sub(r"\s+", " ", text).strip()
-
-        # 4) вырезаем маркированные списки
         text = re.sub(r"(^|\n)\s*[\-\*\d\.\)]+\s*", " ", text)
 
         if not text:
@@ -415,6 +441,22 @@ class CareerAgent:
     def _clean_trailing_commas(candidate: str) -> str:
         return re.sub(r",\s*([}\]])", r"\1", candidate)
 
+    @staticmethod
+    def _normalize_raw_data(data: Dict[str, Any]) -> Dict[str, Any]:
+        """Чинит опечатки модели в названиях полей профессий и подставляет дефолты."""
+        profs = data.get("top_professions")
+        if isinstance(profs, list):
+            for p in profs:
+                if not isinstance(p, dict):
+                    continue
+                for wrong, right in PROFESSION_KEY_ALIASES.items():
+                    if wrong in p and right not in p:
+                        p[right] = p.pop(wrong)
+                p.setdefault("typical_mistakes", "")
+                p.setdefault("reason", "")
+                p.setdefault("exams", "Профильные предметы ЕГЭ / ОГЭ")
+        return data
+
     def _parse_and_validate(self, raw_text: str) -> Optional[RoadmapPayload]:
         candidate = self._extract_json(raw_text)
         if not candidate:
@@ -427,6 +469,7 @@ class CareerAgent:
             logger.warning("JSON Decode Error: %s | raw=%s", e, raw_text[:300])
             return None
         try:
+            data = self._normalize_raw_data(data)
             return RoadmapPayload(**data)
         except ValidationError as e:
             logger.warning("Валидация схемы не прошла: %s", e.errors()[:3])
@@ -591,7 +634,6 @@ class CareerAgent:
             model=self.chat_model,
             temperature=0.1,
         )
-        # Гарантия, что ответ содержит вопрос, если диалог ещё не завершён
         if "?" not in raw and "？" not in raw and remaining > 1:
             fallback_q = QUESTION_BANK.get(
                 next_slot or "interests",
@@ -726,7 +768,11 @@ Difficulty: только "Базовый", "Средний" или "Продви
             "у каждой указан scope (широкое/прикладное);\n"
             "- roadmap_steps: 3–6 элементов, category и difficulty из допустимых, "
             "url — https:// с доменом из белого списка;\n"
-            "- step_number отсортирован по возрастанию.\n\n"
+            "- step_number отсортирован по возрастанию;\n"
+            "- ВАЖНО: поле ошибок называется строго 'typical_mistakes' (только "
+            "латиница, без русских букв 'а' и 'и'). Не пиши 'typical_mistаки' "
+            "или 'typical_mistaki'. Проверь все поля профессии: title, "
+            "match_percent, reason, exams, typical_mistakes, scope.\n\n"
             "Исходный запрос:\n" + prompt
         )
         raw2 = self._call_llm(
