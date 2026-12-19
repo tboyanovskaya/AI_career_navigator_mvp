@@ -53,7 +53,6 @@
       background: rgba(45, 212, 191, 0.06);
       transform: translateY(-2px);
     }
-    /* MVP — главная карточка */
     a.card.primary {
       border-color: rgba(45, 212, 191, 0.6);
       background: linear-gradient(180deg, rgba(45, 212, 191, 0.10), rgba(45, 212, 191, 0.02));
@@ -65,23 +64,49 @@
       box-shadow: 0 0 32px rgba(45, 212, 191, 0.28);
     }
     .primary-badge {
-      position: absolute; top: 14px; right: 16px;
-      font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--accent);
       background: rgba(45, 212, 191, 0.12);
       border: 1px solid rgba(45, 212, 191, 0.35);
-      padding: 3px 8px; border-radius: 999px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-bottom: 8px;
     }
-    .card-title { font-size: 17px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+    .card-title {
+      font-size: 17px;
+      font-weight: 600;
+      margin: 0 0 4px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      flex-wrap: wrap;
+      line-height: 1.25;
+      padding-right: 24px;
+    }
     .card-desc { font-size: 14px; color: var(--muted); }
-    .card-arrow { float: right; color: var(--accent); font-size: 18px; margin-top: 2px; }
+    .card-arrow {
+      color: var(--accent);
+      font-size: 18px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
     footer {
       margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
       color: var(--muted); font-size: 13px;
       display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
     }
     footer a { color: var(--accent); text-decoration: none; }
+
+    @media (max-width: 480px) {
+      h1 { font-size: 26px; }
+      .card-title { font-size: 15px; }
+      a.card { padding: 16px 18px; }
+    }
   </style>
 </head>
 <body>
@@ -94,12 +119,14 @@
       <!-- 1. MVP — главный, первый, выделен -->
       <a class="card primary" href="https://aicareernavigatormvp.vercel.app" target="_blank" rel="noopener">
         <span class="primary-badge">Главное</span>
-        <span class="card-arrow">→</span>
-        <p class="card-title">🚀 Работающий веб-сервис (MVP)</p>
-        <p class="card-desc"> интервью, траектория, экспорт</p>
+        <p class="card-title">
+          <span>🚀 Работающий веб-сервис (MVP)</span>
+          <span class="card-arrow" aria-hidden="true">→</span>
+        </p>
+        <p class="card-desc">интервью, траектория, экспорт</p>
       </a>
 
-      <a class="card" href="ЗАМЕНИТЕ_НА_ССЫЛКУ_НА_ВИДЕО" target="_blank" rel="noopener">
+      <a class="card" href="https://disk.yandex.ru/i/8wP2VqbqosjUvg" target="_blank" rel="noopener">
         <span class="card-arrow">→</span>
         <p class="card-title">🎬 Скринкаст демонстрации</p>
         <p class="card-desc">Видео-прохождение: интервью, траектория, экспорт</p>
