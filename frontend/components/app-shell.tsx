@@ -68,6 +68,7 @@ export function AppShell() {
           match: Number(p.match_percent) || 85,
           exams: p.exams || 'По профилю направления',
           description: p.reason || '',
+          scope: p.scope || null, // <-- добавлено для бейджа «Широкое / Прикладное»
           pitfalls: Array.isArray(p.typical_mistakes)
             ? p.typical_mistakes
             : [p.typical_mistakes || 'Недостаточная подготовка к профильным предметам'],

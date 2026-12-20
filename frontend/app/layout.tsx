@@ -22,9 +22,27 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light',
-  themeColor: '#F8FAFC',
+  colorScheme: 'dark light',
+  themeColor: '#0b1120',
 }
+
+// Тёмная тема по умолчанию: если пользователь явно не выбрал светлую,
+// ставим класс .dark ещё до первой отрисовки — без «вспышки».
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('theme');
+    // По умолчанию — тёмная. Светлая только если пользователь явно её выбрал.
+    if (saved === 'light') {
+      document.documentElement.classList.remove('dark');
+    } else {
+      document.documentElement.classList.add('dark');
+    }
+  } catch (e) {
+    document.documentElement.classList.add('dark');
+  }
+})();
+`
 
 export default function RootLayout({
   children,
@@ -32,7 +50,14 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="ru" className={`${inter.variable} ${manrope.variable} bg-background`}>
+    <html
+      lang="ru"
+      className={`${inter.variable} ${manrope.variable} bg-background`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="antialiased">
         {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}

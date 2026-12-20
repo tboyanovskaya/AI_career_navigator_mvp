@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { ChevronDown, GraduationCap } from 'lucide-react'
+import { BookOpen, Briefcase, ChevronDown, GraduationCap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -10,18 +10,49 @@ type Props = {
   exams: string
   description: string
   pitfalls: string[]
+  scope?: 'широкое' | 'прикладное' | string | null
 }
 
-export function ProfessionCard({ title, match, exams, description, pitfalls }: Props) {
+export function ProfessionCard({ title, match, exams, description, pitfalls, scope }: Props) {
   const [open, setOpen] = useState(false)
   const id = useId()
+
+  const normalizedScope = (scope || '').toLowerCase()
+  const isBroad = normalizedScope === 'широкое'
+  const isApplied = normalizedScope === 'прикладное'
 
   return (
     <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-5 shadow-card">
       <div className="flex flex-col items-start gap-2">
-        <span className="rounded-full bg-mint px-2.5 py-1 text-xs font-semibold text-mint-foreground">
-          {match}% совпадение
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-mint px-2.5 py-1 text-xs font-semibold text-mint-foreground">
+            {match}% совпадение
+          </span>
+
+          {(isBroad || isApplied) && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold',
+                isBroad
+                  ? 'border-primary/25 bg-accent text-accent-foreground'
+                  : 'border-warning/30 bg-warning-soft text-warning-foreground',
+              )}
+            >
+              {isBroad ? (
+                <>
+                  <BookOpen className="size-3" aria-hidden="true" />
+                  Широкое направление
+                </>
+              ) : (
+                <>
+                  <Briefcase className="size-3" aria-hidden="true" />
+                  Прикладная профессия
+                </>
+              )}
+            </span>
+          )}
+        </div>
+
         <h3 className="text-base leading-snug font-semibold text-balance">{title}</h3>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">

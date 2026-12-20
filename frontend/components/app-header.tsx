@@ -4,6 +4,7 @@ import { Check, Compass, Eye, HelpCircle, Link2, PanelLeft, PlusCircle, RotateCc
 import { cn } from '@/lib/utils'
 import { AI_LIMIT, type Role } from '@/lib/data'
 import { useCopy } from '@/hooks/use-copy'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 type Props = {
   role: Role
@@ -96,6 +97,8 @@ export function AppHeader({
         )}
 
         <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <ThemeToggle />
+
           <div className="hidden items-center gap-1 rounded-lg border border-border bg-card py-1 pr-1 pl-2.5 sm:flex">
             <span className="text-xs text-muted-foreground">
               Сессия: <span className="font-mono font-medium text-foreground">#{sessionId}</span>

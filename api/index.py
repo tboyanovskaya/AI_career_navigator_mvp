@@ -104,7 +104,7 @@ def api_create_session():
     try:
         sid = create_session()
         sess = get_session(sid)
-        welcome_msg = "Привет! Я твой ИИ-наставник по профориентации. С чего начнём?"
+        welcome_msg = "Привет! Я твой ИИ-наставник по профориентации. Расскажи, что тебе интересно в школе или чем любишь заниматься?"
         sess["chat_history"] = [{"role": "assistant", "content": welcome_msg}]
         save_session(sid, sess["user_profile"], sess["chat_history"], sess["roadmap_data"])
         return sess
